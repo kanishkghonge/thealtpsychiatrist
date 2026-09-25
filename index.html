@@ -4,20 +4,95 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dr. Ananya Kanojia - Psychiatrist | Book Appointment</title>
-    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🧠</text></svg>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <!-- Booking Page -->
-    <div id="booking-page" class="page active">
+    <!-- Landing Page with Testimonials -->
+    <div id="landing-page" class="page active">
         <div class="container">
             <div class="header">
                 <img src="docimage.png" alt="Dr. Ananya Kanojia" class="doctor-photo">
                 <h1>Dr. Ananya Kanojia</h1>
-                <p class="subtitle">Psychiatrist</p>
+                <p class="subtitle">Psychiatrist (MBBS, MD)</p>
+            </div>
+            
+            <div class="content">
+                <h2>Book Your Consultation</h2>
+                <p class="intro-text">Compassionate mental health care from the comfort of your home</p>
+                
+                <button class="btn-primary" onclick="showPage('booking-page')">
+                    Book Appointment Now
+                </button>
+
+                <!-- Testimonials Section -->
+                <div class="testimonials-section">
+                    <h3>Testimonials by Happy Patients</h3>
+                    
+                    <div class="testimonial-slider">
+                        <div class="testimonial-track" id="testimonial-track">
+                            <!-- Testimonial 1 -->
+                            <div class="testimonial-card active">
+                                <div class="testimonial-rating">⭐⭐⭐⭐⭐</div>
+                                <p class="testimonial-text">"Dr. Ananya is incredibly understanding and patient. She helped me work through my anxiety in ways I never thought possible. The online sessions were convenient and just as effective as in-person visits."</p>
+                                <p class="testimonial-author">- Priya S., Delhi</p>
+                            </div>
+
+                            <!-- Testimonial 2 -->
+                            <div class="testimonial-card">
+                                <div class="testimonial-rating">⭐⭐⭐⭐⭐</div>
+                                <p class="testimonial-text">"I was hesitant about online therapy at first, but Dr. Kanojia made me feel comfortable from the very first session. Her approach is practical and really helped me manage my depression."</p>
+                                <p class="testimonial-author">- Rahul M., Mumbai</p>
+                            </div>
+
+                            <!-- Testimonial 3 -->
+                            <div class="testimonial-card">
+                                <div class="testimonial-rating">⭐⭐⭐⭐⭐</div>
+                                <p class="testimonial-text">"After struggling with sleep issues for years, Dr. Ananya's treatment plan finally gave me relief. She listens carefully and explains everything clearly. Highly recommend!"</p>
+                                <p class="testimonial-author">- Sneha K., Bangalore</p>
+                            </div>
+
+                            <!-- Testimonial 4 -->
+                            <div class="testimonial-card">
+                                <div class="testimonial-rating">⭐⭐⭐⭐⭐</div>
+                                <p class="testimonial-text">"Dr. Kanojia helped me through one of the darkest periods of my life. Her empathy and expertise made all the difference. I'm grateful for her support and guidance."</p>
+                                <p class="testimonial-author">- Amit P., Pune</p>
+                            </div>
+
+                            <!-- Testimonial 5 -->
+                            <div class="testimonial-card">
+                                <div class="testimonial-rating">⭐⭐⭐⭐⭐</div>
+                                <p class="testimonial-text">"Professional, caring, and knowledgeable. Dr. Ananya's medication management has been life-changing for me. The booking process was simple and the follow-ups are always thorough."</p>
+                                <p class="testimonial-author">- Neha R., Hyderabad</p>
+                            </div>
+
+                            <!-- Testimonial 6 -->
+                            <div class="testimonial-card">
+                                <div class="testimonial-rating">⭐⭐⭐⭐⭐</div>
+                                <p class="testimonial-text">"I appreciate how Dr. Kanojia never rushes through sessions. She takes the time to understand my concerns and provides practical solutions. Best psychiatrist I've consulted with."</p>
+                                <p class="testimonial-author">- Vikram T., Chennai</p>
+                            </div>
+                        </div>
+                        
+                        <div class="testimonial-dots" id="testimonial-dots">
+                            <!-- Dots will be generated by JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Booking Page -->
+    <div id="booking-page" class="page">
+        <div class="container">
+            <div class="header">
+                <img src="docimage.png" alt="Dr. Ananya Kanojia" class="doctor-photo">
+                <h1>Dr. Ananya Kanojia</h1>
+                <p class="subtitle">Psychiatrist (MBBS, MD)</p>
             </div>
             
             <div class="header-small">

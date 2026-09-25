@@ -5,12 +5,14 @@ let bookingData = {
     consultationFee: 0
 };
 let inactivityTimer = null;
+let currentTestimonial = 0;
+let testimonialInterval = null;
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
     startInactivityTimer();
     setupEventListeners();
-    generateDateButtons();
+    initTestimonials();
 });
 
 // Setup event listeners
@@ -334,6 +336,16 @@ function showPage(pageId) {
     document.getElementById(pageId).classList.add('active');
     window.scrollTo(0, 0);
     resetInactivityTimer();
+    
+    // Generate date buttons when showing booking page
+    if (pageId === 'booking-page') {
+        generateDateButtons();
+    }
+    
+    // Stop testimonial slider when leaving landing page
+    if (pageId !== 'landing-page' && testimonialInterval) {
+        clearInterval(testimonialInterval);
+    }
 }
 
 // Go back to a specific page
@@ -540,3 +552,61 @@ document.addEventListener('click', resetInactivityTimer);
 document.addEventListener('keypress', resetInactivityTimer);
 document.addEventListener('scroll', resetInactivityTimer);
 document.addEventListener('touchstart', resetInactivityTimer);
+
+// Testimonial Slider Functions
+function initTestimonials() {
+    const testimonialCards = document.querySelectorAll('.testimonial-card');
+    const dotsContainer = document.getElementById('testimonial-dots');
+    
+    if (!testimonialCards.length || !dotsContainer) return;
+    
+    // Create dots
+    testimonialCards.forEach((_, index) => {
+        const dot = document.createElement('span');
+        dot.className = 'testimonial-dot' + (index === 0 ? ' active' : '');
+        dot.onclick = () => goToTestimonial(index);
+        dotsContainer.appendChild(dot);
+    });
+    
+    // Start auto-slide
+    startTestimonialSlider();
+}
+
+function startTestimonialSlider() {
+    testimonialInterval = setInterval(() => {
+        nextTestimonial();
+    }, 5000); // Change every 5 seconds
+}
+
+function goToTestimonial(index) {
+    const testimonialCards = document.querySelectorAll('.testimonial-card');
+    const dots = document.querySelectorAll('.testimonial-dot');
+    
+    if (!testimonialCards.length) return;
+    
+    // Remove active class from all
+    testimonialCards.forEach(card => card.classList.remove('active'));
+    dots.forEach(dot => dot.classList.remove('active'));
+    
+    // Add active class to current
+    testimonialCards[index].classList.add('active');
+    dots[index].classList.add('active');
+    
+    currentTestimonial = index;
+    
+    // Reset interval
+    clearInterval(testimonialInterval);
+    startTestimonialSlider();
+}
+
+function nextTestimonial() {
+    const testimonialCards = document.querySelectorAll('.testimonial-card');
+    const nextIndex = (currentTestimonial + 1) % testimonialCards.length;
+    goToTestimonial(nextIndex);
+}
+
+function previousTestimonial() {
+    const testimonialCards = document.querySelectorAll('.testimonial-card');
+    const prevIndex = (currentTestimonial - 1 + testimonialCards.length) % testimonialCards.length;
+    goToTestimonial(prevIndex);
+}
