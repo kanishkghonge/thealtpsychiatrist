@@ -243,9 +243,9 @@
     <div class="card">
       <h2>Backup &amp; data</h2>
       <p class="muted small" style="margin:0 0 10px">Everything is kept only on this device. A backup has every patient, prescription, learned term and setting, including the logo and signature.</p>
-      <button class="btn wa block" id="btn-send-mc">💬 Send backup to MedCortico</button>
+      <button class="btn wa block" id="btn-send-mc">💬 Send backup to yourself on WhatsApp</button>
       <button class="btn primary block" id="btn-export">⬇ Back up everything (download)</button>
-      <label class="btn ghost block">⬆ Import data<input type="file" id="btn-import" accept="application/json,.json" hidden></label>
+      <label class="btn ghost block">⬆ Import data<input type="file" id="btn-import" accept="application/json,.json,text/plain,.txt" hidden></label>
       <button class="btn ghost block" id="btn-mock">🧪 Load mock data to try it out</button>
       <button class="btn danger block" id="btn-wipe">🗑 Remove all data</button>
       <p class="muted small" id="db-stats"></p>
@@ -280,11 +280,10 @@
 <div id="mc" class="modal no-print" hidden>
   <div class="modal-card">
     <div class="modal-grab"></div>
-    <h3>Send backup to MedCortico</h3>
-    <p class="muted small">All backups are on this device for now. Send one to MedCortico on WhatsApp (+91 85271 83292) every week so nothing is lost if this phone is lost.</p>
-    <button class="btn wa block" id="mc-chat">💬 Open WhatsApp chat</button>
-    <p class="muted small">The backup file downloads and the MedCortico chat opens. Tap 📎 → Document and attach the file.</p>
-    <button class="btn ghost block" id="mc-share">Share backup file…</button>
+    <h3>Send backup to yourself</h3>
+    <p class="muted small">All backups are on this device for now. Send one to yourself on WhatsApp every week, so nothing is lost if this phone is lost.</p>
+    <button class="btn wa block" id="mc-share">📤 Share backup file</button>
+    <p class="muted small">Pick <b>WhatsApp</b>, then your own chat (“Message yourself”). To restore later, download that file and use Settings → Import data.</p>
     <button class="btn ghost block" id="mc-close">Later</button>
   </div>
 </div>

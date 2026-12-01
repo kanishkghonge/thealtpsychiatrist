@@ -263,7 +263,6 @@ $('#logo-del').onclick = () => { settings.logo = ''; saveSettings(); renderLhPre
 $('#sig-del').onclick = () => { settings.signature = ''; saveSettings(); renderLhPreview(); };
 
 /* ---------------- Backup ---------------- */
-const MC_WHATSAPP = '918527183292'; // MedCortico – where backups are sent
 async function buildBackup() {
   await saveSettings.flush();
   const data = { app: 'altrx', v: 2, exported: new Date().toISOString() };
@@ -285,28 +284,26 @@ async function exportAll() {
 }
 $('#btn-export').onclick = exportAll;
 
-// Send backup to MedCortico on WhatsApp
-async function markSentMC() { await DB.kvSet('lastSentMC', Date.now()); await DB.kvSet('lastBackup', Date.now()); renderBackupNag(); renderStats(); }
-function openMC() { $('#mc').hidden = false; $('#mc-share').hidden = !navigator.canShare; }
+// Send backup to yourself on WhatsApp (via the phone's share sheet).
+// Shared as .txt because browsers refuse to share .json files; the contents are the same
+// and "Import data" accepts either.
+let shareFile = null;
+async function markSent() { await DB.kvSet('lastSentMC', Date.now()); await DB.kvSet('lastBackup', Date.now()); renderBackupNag(); renderStats(); }
+async function openMC() {
+  $('#mc').hidden = false; shareFile = null;
+  const btn = $('#mc-share'); btn.disabled = true; btn.textContent = 'Preparing backup…';
+  // build the file now, so the tap on Share opens the share sheet instantly (phones block slow ones)
+  const { name, blob } = await buildBackup();
+  shareFile = new File([blob], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
+  btn.disabled = false; btn.textContent = navigator.canShare?.({ files: [shareFile] }) ? '📤 Share backup file' : '⬇ Download backup file';
+}
 $('#mc-close').onclick = () => { $('#mc').hidden = true; };
 $('#mc').addEventListener('click', e => { if (e.target.id === 'mc') $('#mc').hidden = true; });
-$('#mc-chat').onclick = async () => {
-  // open the chat first (keeps the tap's permission for the popup), then save the file to attach
-  const msg = `Prescription pad backup – ${settings.name || 'Doctor'} – ${fmtDate(today())}. Backup file attached.`;
-  const w = window.open(`https://wa.me/${MC_WHATSAPP}?text=${encodeURIComponent(msg)}`, '_blank');
-  const { name, blob } = await buildBackup();
-  download(blob, name);
-  await markSentMC();
-  $('#mc').hidden = true;
-  toast(`Backup downloaded – attach “${name}” in the WhatsApp chat (📎 → Document)`);
-  if (!w) location.href = `https://wa.me/${MC_WHATSAPP}?text=${encodeURIComponent(msg)}`;
-};
 $('#mc-share').onclick = async () => {
-  const { name, blob } = await buildBackup();
-  const file = new File([blob], name, { type: 'application/json' });
-  if (!navigator.canShare?.({ files: [file] })) { download(blob, name); toast('Sharing files not supported here – backup downloaded'); return; }
-  try { await navigator.share({ files: [file], title: 'Prescription backup', text: 'Backup for MedCortico (+91 85271 83292)' }); await markSentMC(); $('#mc').hidden = true; }
-  catch (e) { if (e.name !== 'AbortError') toast('Could not share – use "Open WhatsApp chat"'); }
+  if (!shareFile) return;
+  if (!navigator.canShare?.({ files: [shareFile] })) { download(shareFile, shareFile.name); await markSent(); toast('Backup downloaded – send the file to yourself on WhatsApp'); $('#mc').hidden = true; return; }
+  try { await navigator.share({ files: [shareFile], title: 'Prescription backup' }); await markSent(); $('#mc').hidden = true; toast('Backup shared'); }
+  catch (e) { if (e.name !== 'AbortError') { download(shareFile, shareFile.name); toast('Could not open sharing – backup downloaded instead'); } }
 };
 $('#btn-send-mc').onclick = openMC;
 
@@ -387,14 +384,14 @@ async function renderStats() {
   const [nRx, nPts] = await Promise.all([DB.count('rx'), DB.count('patients')]);
   const n = [...learned.values()].reduce((s, m) => s + m.size, 0);
   const lb = await DB.kvGet('lastBackup', 0), mc = await DB.kvGet('lastSentMC', 0);
-  $('#db-stats').textContent = `${nPts} patients · ${nRx} prescriptions · ${n} learned terms. Last backup: ${lb ? new Date(lb).toLocaleString() : 'never'} · Last sent to MedCortico: ${mc ? new Date(mc).toLocaleDateString() : 'never'}`;
+  $('#db-stats').textContent = `${nPts} patients · ${nRx} prescriptions · ${n} learned terms. Last backup: ${lb ? new Date(lb).toLocaleString() : 'never'} · Last sent on WhatsApp: ${mc ? new Date(mc).toLocaleDateString() : 'never'}`;
 }
 // Weekly reminder on the home screen
 async function renderBackupNag() {
   const mc = await DB.kvGet('lastSentMC', 0);
   const box = $('#backup-nag');
   if (!patients.length || (mc && Date.now() - mc < 7 * 864e5)) { box.hidden = true; return; }
-  box.innerHTML = `<span style="flex:1">💾 All backups are on this device for now.${mc ? ` Last sent ${Math.floor((Date.now() - mc) / 864e5)} days ago.` : ''} Send this week's backup to MedCortico on WhatsApp.</span><button class="btn wa sm" type="button">Send on WhatsApp</button>`;
+  box.innerHTML = `<span style="flex:1">💾 All backups are on this device for now.${mc ? ` Last sent ${Math.floor((Date.now() - mc) / 864e5)} days ago.` : ''} Send this week's backup to yourself on WhatsApp.</span><button class="btn wa sm" type="button">Send backup</button>`;
   box.querySelector('button').onclick = openMC; box.hidden = false;
 }
 
