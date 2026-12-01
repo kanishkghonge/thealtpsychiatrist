@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="theme-color" content="#667eea">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rx Pad">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>Prescription Pad</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>℞</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -31,6 +36,7 @@
       <span class="search-ico">🔍</span>
       <input id="home-search" type="search" autocomplete="off" placeholder="Patient name or mobile number" enterkeyhint="search">
     </div>
+    <div id="install-box" class="hint-box install" hidden></div>
     <div id="backup-nag" class="hint-box" hidden></div>
     <h3 class="list-title" id="home-list-title">Recent patients</h3>
     <div id="home-results"></div>

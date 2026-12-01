@@ -48,7 +48,8 @@ const DB = {
   putMany(s, list) { return this.req(s, 'readwrite', o => { list.forEach(v => o.put(v)); }); },
   byIndex(s, idx, k) { return this.req(s, 'readonly', o => o.index(idx).getAll(k)).then(r => r || []); },
   async kvGet(k, d) { const r = await this.get('kv', k); return r ? r.v : d; },
-  kvSet(k, v) { return this.put('kv', { k, v }); }
+  kvSet(k, v) { return this.put('kv', { k, v }); },
+  count(s) { return this.req(s, 'readonly', o => o.count()).then(n => n || 0); }
 };
 
 /* ---------------- Learned terms ---------------- */
@@ -316,7 +317,7 @@ $('#btn-import').onchange = async e => {
     if (!confirm(`Import ${d.patients?.length || 0} patients and ${d.rx?.length || 0} prescriptions? They are merged with the data on this device (records with the same ID are replaced).`)) return;
     for (const s of STORES) if (Array.isArray(d[s])) await DB.putMany(s, d[s]);
     if (d.settings) await DB.kvSet('settings', { ...settings, ...d.settings }); // v1 backups
-    await loadAll(); fillSettingsForm(); renderLearned(); renderStats();
+    await loadAll(); await rebuildSummaries(); fillSettingsForm(); renderLearned(); renderStats();
     toast('Data imported');
   } catch (err) { toast('Import failed: ' + err.message); }
   finally { e.target.value = ''; }
@@ -367,14 +368,14 @@ $('#btn-mock').onclick = async () => {
     });
   }
   await DB.putMany('patients', patientsOut); await DB.putMany('rx', rxOut);
-  await loadPatients(); renderStats();
+  await rebuildSummaries(); renderStats();
   toast(`Added ${patientsOut.length} sample patients and ${rxOut.length} prescriptions`);
 };
 
 // Remove everything on this device
 $('#btn-wipe').onclick = async () => {
-  const [pts, rx] = await Promise.all([DB.all('patients'), DB.all('rx')]);
-  const typed = prompt(`This permanently deletes ALL data on this device: ${pts.length} patients, ${rx.length} prescriptions, learned terms and settings (including logo and signature). It cannot be undone, so take a backup first.\n\nType DELETE to confirm.`);
+  const [nPts, nRx] = await Promise.all([DB.count('patients'), DB.count('rx')]);
+  const typed = prompt(`This permanently deletes ALL data on this device: ${nPts} patients, ${nRx} prescriptions, learned terms and settings (including logo and signature). It cannot be undone, so take a backup first.\n\nType DELETE to confirm.`);
   if (typed == null) return;
   if (typed.trim().toUpperCase() !== 'DELETE') { toast('Not deleted – you must type DELETE'); return; }
   for (const s of STORES) await DB.req(s, 'readwrite', o => o.clear());
@@ -383,10 +384,10 @@ $('#btn-wipe').onclick = async () => {
 };
 
 async function renderStats() {
-  const [rx, pts] = await Promise.all([DB.all('rx'), DB.all('patients')]);
+  const [nRx, nPts] = await Promise.all([DB.count('rx'), DB.count('patients')]);
   const n = [...learned.values()].reduce((s, m) => s + m.size, 0);
   const lb = await DB.kvGet('lastBackup', 0), mc = await DB.kvGet('lastSentMC', 0);
-  $('#db-stats').textContent = `${pts.length} patients · ${rx.length} prescriptions · ${n} learned terms. Last backup: ${lb ? new Date(lb).toLocaleString() : 'never'} · Last sent to MedCortico: ${mc ? new Date(mc).toLocaleDateString() : 'never'}`;
+  $('#db-stats').textContent = `${nPts} patients · ${nRx} prescriptions · ${n} learned terms. Last backup: ${lb ? new Date(lb).toLocaleString() : 'never'} · Last sent to MedCortico: ${mc ? new Date(mc).toLocaleDateString() : 'never'}`;
 }
 // Weekly reminder on the home screen
 async function renderBackupNag() {
@@ -415,26 +416,60 @@ $('#learn-list').addEventListener('click', async e => {
 /* ================================================================
    PATIENTS
    ================================================================ */
+// Scaling: only the small patient list is kept in memory. Each patient carries a summary
+// (lastVisit, rxCount, lastDx) so search never touches prescriptions; a patient's
+// prescriptions are fetched through the patientId index only when that patient is opened.
 let patients = [];
-let rxAll = [];
-async function loadPatients() { [patients, rxAll] = await Promise.all([DB.all('patients'), DB.all('rx')]); }
-const rxOf = pid => rxAll.filter(r => r.patientId === pid).sort((a, b) => (b.patient.date || '').localeCompare(a.patient.date || '') || (b.created || 0) - (a.created || 0));
+async function loadPatients() { patients = await DB.all('patients'); }
+const byDateDesc = (a, b) => (b.patient.date || '').localeCompare(a.patient.date || '') || (b.created || 0) - (a.created || 0);
+async function rxOf(pid) { return (await DB.byIndex('rx', 'patientId', pid)).sort(byDateDesc); }
 const isFinal = r => r.status !== 'draft';
+async function refreshSummary(pid) {
+  const p = patients.find(x => x.id === pid); if (!p) return;
+  const fin = (await rxOf(pid)).filter(isFinal);
+  Object.assign(p, { lastVisit: fin[0]?.patient.date || '', rxCount: fin.length, lastDx: fin[0]?.dx[0] || '', sumV: 1 });
+  await DB.put('patients', p);
+}
+// One pass over all prescriptions with a cursor (never holds them all in memory).
+// Used once after an upgrade, an import or mock data.
+async function rebuildSummaries() {
+  const sum = new Map();
+  await DB.req('rx', 'readonly', o => {
+    const c = o.openCursor();
+    c.onsuccess = () => {
+      const cur = c.result; if (!cur) return;
+      const r = cur.value;
+      if (isFinal(r)) {
+        const s = sum.get(r.patientId) || { n: 0, last: '', dx: '' };
+        s.n++; const d = r.patient?.date || '';
+        if (d >= s.last) { s.last = d; s.dx = r.dx?.[0] || ''; }
+        sum.set(r.patientId, s);
+      }
+      cur.continue();
+    };
+  });
+  const pts = await DB.all('patients');
+  for (const p of pts) { const s = sum.get(p.id) || { n: 0, last: '', dx: '' }; Object.assign(p, { rxCount: s.n, lastVisit: s.last, lastDx: s.dx, sumV: 1 }); }
+  await DB.putMany('patients', pts);
+  patients = pts;
+}
 const ptMeta = p => [p.age && p.age + ' y', p.sex, p.phone && fmtPhone(p.phone)].filter(Boolean).join(' · ');
 const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 function renderHome() {
-  const q = $('#home-search').value.trim(), nq = norm(q), dq = digits(q);
-  let list = patients.map(p => ({ p, rx: rxOf(p.id) }));
-  list.forEach(x => x.last = x.rx[0]?.patient.date || x.p.created || '');
-  if (q) list = list.filter(({ p }) => norm(p.name).includes(nq) || (dq.length >= 3 && digits(p.phone).includes(dq)));
-  list.sort((a, b) => String(b.last).localeCompare(String(a.last)));
+  const q = $('#home-search').value.trim(), nq = norm(q);
+  // every typed word must appear in the name or mobile, in any order ("kumar 12", "9810 riya")
+  const words = nq.split(' ').map(w => /^[\d+\-() ]+$/.test(w) ? digits(w) : w).filter(Boolean);
+  const hay = p => norm(p.name) + ' ' + digits(p.phone);
+  let list = q ? patients.filter(p => { const h = hay(p); return words.every(w => h.includes(w)); }) : patients;
+  const last = p => String(p.lastVisit || p.created || '');
+  list = [...list].sort((a, b) => last(b).localeCompare(last(a)));
   $('#home-list-title').textContent = q ? (list.length ? `${list.length} match${list.length > 1 ? 'es' : ''}` : 'No patient found') : (list.length ? 'Recent patients' : '');
-  $('#home-results').innerHTML = list.slice(0, q ? 50 : 20).map(({ p, rx }) => `
+  $('#home-results').innerHTML = list.slice(0, q ? 50 : 20).map(p => `
     <button class="pt-item" data-id="${p.id}" type="button">
       <span class="pt-avatar">${esc(initials(p.name))}</span>
       <span class="pt-info"><b>${highlight(p.name, q)}</b><span>${esc(ptMeta(p)) || '&nbsp;'}</span></span>
-      <span class="pt-last">${rx[0] ? fmtDate(rx[0].patient.date) : 'New'}<small>${rx.filter(isFinal).length} Rx</small></span>
+      <span class="pt-last">${p.lastVisit ? fmtDate(p.lastVisit) : 'New'}<small>${p.rxCount || 0} Rx</small></span>
     </button>`).join('') || (q ? '' : '<p class="empty">No patients yet.<br>Add your first patient below.</p>');
   $('#btn-add-patient').textContent = q ? `＋ Add “${q}” as new patient` : '＋ Add new patient';
 }
@@ -465,7 +500,7 @@ $('#pf-phone').addEventListener('input', samePhone);
 $('#pf-save').onclick = async () => {
   const name = $('#pf-name').value.trim();
   if (!name) { toast('Enter patient name'); $('#pf-name').focus(); return; }
-  const p = { ...(editingPt || { id: uid(), created: today() }), name, phone: $('#pf-phone').value.trim(), age: $('#pf-age').value.trim(), sex: $('#pf-sex').value };
+  const p = { ...(editingPt || { id: uid(), created: today(), rxCount: 0, lastVisit: '', lastDx: '', sumV: 1 }), name, phone: $('#pf-phone').value.trim(), age: $('#pf-age').value.trim(), sex: $('#pf-sex').value };
   await DB.put('patients', p); await loadPatients();
   if (editingPt) { toast('Saved'); back(); return; }
   // swap the form for the patient page in history (no render), then open a new prescription on top
@@ -475,10 +510,11 @@ $('#pf-save').onclick = async () => {
 };
 
 // Patient screen
-function renderPatient(p) {
+let ptHistory = [];
+async function renderPatient(p) {
   $('#pt-avatar').textContent = initials(p.name);
   $('#pt-name').textContent = p.name; $('#pt-meta').textContent = ptMeta(p);
-  const list = rxOf(p.id);
+  const list = ptHistory = await rxOf(p.id);
   $('#pt-history').innerHTML = list.length ? list.map(r => {
     const cc = r.cc.map(c => c.t + (c.d ? ` (${c.d})` : '')).join(', ');
     return `<button class="rx-item" type="button" data-id="${r.id}">
@@ -491,7 +527,7 @@ function renderPatient(p) {
 }
 $('#pt-history').addEventListener('click', e => {
   const b = e.target.closest('.rx-item'); if (!b) return;
-  const r = rxAll.find(x => x.id === b.dataset.id); if (!r) return;
+  const r = ptHistory.find(x => x.id === b.dataset.id); if (!r) return;
   go((isFinal(r) ? '/view/' : '/rx/') + r.id);
 });
 $('#pt-edit').onclick = () => go(`/p/${curPatient.id}/edit`);
@@ -514,14 +550,13 @@ const persist = debounce(async () => {
   if (!S.id) return;
   S.updated = Date.now();
   await DB.put('rx', clean(S));
-  const i = rxAll.findIndex(r => r.id === S.id); i >= 0 ? rxAll[i] = clean(S) : rxAll.push(clean(S));
   if (route.name === 'rx') $('#top-sub').textContent = (S.status === 'draft' ? 'Draft' : 'Finalised') + ' · saved ✓';
 }, 400);
 function changed() { if (route.name === 'rx') $('#top-sub').textContent = 'Saving…'; persist(); }
 const isEmptyRx = r => !r.cc.length && !r.hopi.trim() && !r.meds.length && !r.dx.length && !r.ix.length && !r.adv.length && !r.past.trim() && !r.family.trim() && !r.personal.trim() && !r.prevmeds.trim() && !Object.keys(r.mse).length && !r.mseNotes.trim() && !r.fu.date && !r.prevOfferTouched;
 
 async function startNewRx(p) {
-  const hist = rxOf(p.id);
+  const hist = await rxOf(p.id);
   // reuse an untouched draft instead of piling up empty ones
   const emptyDraft = hist.find(r => r.status === 'draft' && isEmptyRx({ ...blank(), ...r }));
   if (emptyDraft) { go('/rx/' + emptyDraft.id); return; }
@@ -530,13 +565,13 @@ async function startNewRx(p) {
   Object.assign(r, { id: uid(), patientId: p.id, created: Date.now(), updated: Date.now() });
   r.patient = { name: p.name, age: p.age || '', sex: p.sex || '', phone: p.phone || '', date: today(), visit: last ? 'Follow-up' : 'New' };
   if (last && (last.meds.length || last.dx.length)) r.prevOffer = { date: last.patient.date, meds: structuredClone(last.meds), dx: [...last.dx] };
-  await DB.put('rx', r); rxAll.push(r);
+  await DB.put('rx', r);
   go('/rx/' + r.id);
 }
 async function leaveEditor() {
   if (!S.id) return;
   await persist.flush();
-  if (S.status === 'draft' && isEmptyRx(S)) { await DB.del('rx', S.id); rxAll = rxAll.filter(r => r.id !== S.id); }
+  if (S.status === 'draft' && isEmptyRx(S)) await DB.del('rx', S.id);
   S = blank();
 }
 
@@ -797,7 +832,7 @@ async function finish() {
   }
   await persist.flush();
   const p = patients.find(x => x.id === S.patientId);
-  if (p) { Object.assign(p, { age: S.patient.age || p.age, sex: S.patient.sex || p.sex }); await DB.put('patients', p); }
+  if (p) { Object.assign(p, { age: S.patient.age || p.age, sex: S.patient.sex || p.sex }); await refreshSummary(p.id); }
 }
 $('#btn-finish').onclick = async () => {
   if (S.status === 'draft' && isEmptyRx(S)) { toast('Prescription is empty'); return; }
@@ -956,7 +991,7 @@ function go(path, extra = {}) { depth++; history.pushState({ d: depth, ...extra,
 function replace(path) { history.replaceState({ ...(history.state || {}), d: depth }, '', '#' + path); render(); }
 function back() { if (depth > 0) history.back(); else replace(parentOf(route)); }
 function parentOf(r) {
-  if (r.name === 'rx' || r.name === 'view') { const x = rxAll.find(z => z.id === r.id); return x ? '/p/' + x.patientId : '/'; }
+  if (r.name === 'rx' || r.name === 'view') { const pid = r.name === 'rx' ? S.patientId : V?.patientId; return pid ? '/p/' + pid : '/'; }
   if (r.name === 'ptedit') return '/p/' + r.id;
   return '/';
 }
@@ -978,11 +1013,10 @@ async function render() {
   if (prev.name === 'rx' && !(route.name === 'rx' && route.id === prev.id)) await leaveEditor();
   closeSend();
   window.scrollTo(0, 0);
-  await loadPatients();
   if (my !== renderSeq) return; // a newer navigation took over
   switch (route.name) {
     case 'home':
-      show('scr-home', '℞ Prescriptions', settings.name); renderHome(); renderBackupNag(); break;
+      show('scr-home', '℞ Prescriptions', settings.name); renderHome(); renderBackupNag(); renderInstallBox(); break;
     case 'new':
       show('scr-ptform', 'New patient'); openPtForm(null, route.q.get('q') || ''); break;
     case 'ptedit': {
@@ -1011,6 +1045,41 @@ async function render() {
   }
 }
 
+/* ---------------- Installable app + offline (PWA) ---------------- */
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; renderInstallBox(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; renderInstallBox(); toast('Installed – open it from your home screen'); });
+async function renderInstallBox() {
+  const box = $('#install-box');
+  if (isStandalone() || (!installPrompt && !isIOS()) || await DB.kvGet('installDismissed', false)) { box.hidden = true; return; }
+  box.innerHTML = installPrompt
+    ? `<span style="flex:1">📲 Install as an app – opens full-screen and works without internet.</span><button class="btn primary sm" type="button" data-a="install">Install</button><button class="x" type="button" data-a="no" aria-label="Dismiss">×</button>`
+    : `<span style="flex:1">📲 Install as an app: tap <b>Share</b> <span aria-hidden="true">⎋</span> then <b>Add to Home Screen</b>. It then works offline and your data is kept safe.</span><button class="x" type="button" data-a="no" aria-label="Dismiss">×</button>`;
+  box.hidden = false;
+  box.onclick = async e => {
+    const a = e.target.closest('button')?.dataset.a; if (!a) return;
+    if (a === 'install' && installPrompt) { installPrompt.prompt(); const r = await installPrompt.userChoice; installPrompt = null; if (r.outcome !== 'accepted') return renderInstallBox(); }
+    if (a === 'no') await DB.kvSet('installDismissed', true);
+    renderInstallBox();
+  };
+}
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'meds-warm-done') DB.kvSet('medsOffline', VERSION_MEDS); });
+  window.addEventListener('load', async () => {
+    try {
+      await navigator.serviceWorker.register('sw.js');
+      const reg = await navigator.serviceWorker.ready;
+      // store every medicine file once so search works offline (skip on data-saver)
+      if (!navigator.connection?.saveData && (await DB.kvGet('medsOffline', '')) !== VERSION_MEDS) reg.active?.postMessage('warm-meds');
+    } catch {}
+  });
+}
+const VERSION_MEDS = 'rxpad-v1'; // keep in step with VERSION in sw.js
+window.addEventListener('offline', () => toast('Offline – everything still works; WhatsApp sends when you are back online'));
+window.addEventListener('online', () => toast('Back online'));
+
 /* ---------------- Boot ---------------- */
 async function loadAll() {
   learned.clear();
@@ -1020,7 +1089,10 @@ async function loadAll() {
   await loadPatients();
 }
 (async () => {
-  try { await DB.open(); await loadAll(); }
+  try {
+    await DB.open(); await loadAll();
+    if (patients.some(p => p.sumV !== 1)) await rebuildSummaries(); // one-time upgrade of existing data
+  }
   catch { toast('Storage unavailable – data will not be saved'); }
   try { navigator.storage?.persist?.(); } catch {}
   history.replaceState({ d: 0 }, '', location.hash || '#/');
