@@ -2,6 +2,7 @@
 (() => {
 'use strict';
 const P = window.PSYCH;
+const APP_V = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || 'dev'; } catch { return 'dev'; } })();
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const el = (tag, attrs = {}, html) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (html != null) e.innerHTML = html; return e; };
@@ -684,13 +685,28 @@ function chipList(key, field, inputSel, boxSel) {
 const renderDx = chipList('dx', 'dx', '#dx-input', '#dx-chips');
 const renderIx = chipList('ix', 'ix', '#ix-input', '#ix-chips');
 const renderAdv = chipList('adv', 'adv', '#adv-input', '#adv-chips');
+// Grouped tap-to-add advice (therapy, assessment, referral, general). Tap again to remove.
+const advOpen = new Set(['Therapy & counselling']);
 function renderAdvQuick() {
   const used = new Set(S.adv.map(norm));
-  const seen = new Set(); const out = [];
-  for (const t of [...learnedTop('adv', 8).map(x => x.t), ...P.advice]) { const k = norm(t); if (used.has(k) || seen.has(k)) continue; seen.add(k); out.push(t); if (out.length >= 8) break; }
-  $('#adv-quick').innerHTML = out.map(t => `<button type="button" data-t="${esc(t)}">＋ ${esc(t)}</button>`).join('');
+  const curated = new Set(P.advice.map(norm));
+  const mine = [...learnedFor('adv').values()].filter(r => !curated.has(norm(r.t))).sort((a, b) => b.n - a.n).slice(0, 12).map(r => r.t);
+  const groups = [...(mine.length ? [['Yours', mine]] : []), ...Object.entries(P.adviceGroups)];
+  $('#adv-quick').innerHTML = groups.map(([g, items]) => {
+    const n = items.filter(t => used.has(norm(t))).length;
+    return `<details class="adv-group"${advOpen.has(g) ? ' open' : ''} data-g="${esc(g)}">
+      <summary>${esc(g)}${n ? ` <span class="adv-n">${n}</span>` : ''}</summary>
+      <div class="quick">${items.map(t => `<button type="button" class="${used.has(norm(t)) ? 'on' : ''}" data-t="${esc(t)}">${used.has(norm(t)) ? '✓' : '＋'} ${esc(t)}</button>`).join('')}</div>
+    </details>`;
+  }).join('');
 }
-$('#adv-quick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.adv.push(b.dataset.t); learn('adv', b.dataset.t); renderAdv(); changed(); });
+$('#adv-quick').addEventListener('toggle', e => { const d = e.target.closest('details'); if (d) d.open ? advOpen.add(d.dataset.g) : advOpen.delete(d.dataset.g); }, true);
+$('#adv-quick').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const t = b.dataset.t, i = S.adv.findIndex(x => norm(x) === norm(t));
+  if (i >= 0) S.adv.splice(i, 1); else { S.adv.push(t); learn('adv', t); }
+  renderAdv(); changed();
+});
 
 /* Medicines */
 const UNITS = ['days', 'weeks', 'months'];
@@ -1062,18 +1078,20 @@ async function renderInstallBox() {
     renderInstallBox();
   };
 }
+// APP_V comes from index.html (rx.js?v=N) – bump it there on every release.
+// DATA_V only changes when files in data/ are regenerated.
+const DATA_V = 'd1';
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'meds-warm-done') DB.kvSet('medsOffline', VERSION_MEDS); });
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'meds-warm-done') DB.kvSet('medsOffline', DATA_V); });
   window.addEventListener('load', async () => {
     try {
-      await navigator.serviceWorker.register('sw.js');
+      await navigator.serviceWorker.register(`sw.js?v=${APP_V}&d=${DATA_V}`);
       const reg = await navigator.serviceWorker.ready;
       // store every medicine file once so search works offline (skip on data-saver)
-      if (!navigator.connection?.saveData && (await DB.kvGet('medsOffline', '')) !== VERSION_MEDS) reg.active?.postMessage('warm-meds');
+      if (!navigator.connection?.saveData && (await DB.kvGet('medsOffline', '')) !== DATA_V) reg.active?.postMessage('warm-meds');
     } catch {}
   });
 }
-const VERSION_MEDS = 'rxpad-v1'; // keep in step with VERSION in sw.js
 window.addEventListener('offline', () => toast('Offline – everything still works; WhatsApp sends when you are back online'));
 window.addEventListener('online', () => toast('Back online'));
 
@@ -1092,8 +1110,10 @@ async function loadAll() {
   }
   catch { toast('Storage unavailable – data will not be saved'); }
   try { navigator.storage?.persist?.(); } catch {}
-  history.replaceState({ d: 0 }, '', location.hash || '#/');
-  render();
+  history.replaceState({ d: 0 }, '', location.pathname + (location.hash || '#/')); // also drops ?repair=…
+  await render();
+  window.__rxStarted = true; // tells the start-up safety net in index.html that all is well
+  const bf = document.getElementById('boot-fail'); if (bf) bf.style.display = 'none';
 })();
 window.addEventListener('pagehide', () => { persist.flush(); saveSettings.flush(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persist.flush(); saveSettings.flush(); } });

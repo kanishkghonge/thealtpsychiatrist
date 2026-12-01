@@ -16,7 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="rx.css">
+<!-- Release version: bump ?v= on rx.css, psych-data.js and rx.js together on every release -->
+<link rel="stylesheet" href="rx.css?v=3">
 </head>
 <body>
 
@@ -290,7 +291,34 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="psych-data.js"></script>
-<script src="rx.js"></script>
+<!-- Start-up safety net: if the app fails to start, offer a repair instead of a blank screen.
+     Repair only clears cached app files – patients and prescriptions are not touched. -->
+<div id="boot-fail" style="display:none;position:fixed;inset:0;z-index:100;background:#f1f5f9;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
+  <div style="background:#fff;border-radius:16px;padding:22px;max-width:380px;width:100%;box-shadow:0 4px 20px rgba(0,0,0,.08);text-align:center">
+    <div style="font-size:40px">℞</div>
+    <h2 style="font-size:18px;margin:6px 0 8px;color:#1a202c">The app didn't load properly</h2>
+    <p style="font-size:14px;color:#475569;margin:0 0 16px;line-height:1.45">This can happen right after an update. Your patients and prescriptions are safe – repairing only refreshes the app files.</p>
+    <button type="button" onclick="__repairApp()" style="display:block;width:100%;min-height:46px;border:0;border-radius:12px;background:#667eea;color:#fff;font-size:16px;font-weight:600;margin-bottom:8px">Repair app</button>
+    <button type="button" onclick="location.reload()" style="display:block;width:100%;min-height:46px;border:1.5px solid #e2e8f0;border-radius:12px;background:#fff;color:#1a202c;font-size:16px;font-weight:600">Try again</button>
+  </div>
+</div>
+<script>
+(function () {
+  var shown = false;
+  function fail() { if (window.__rxStarted || shown) return; shown = true; var b = document.getElementById('boot-fail'); if (b) b.style.display = 'flex'; }
+  window.addEventListener('error', function () { setTimeout(fail, 0); });
+  window.addEventListener('unhandledrejection', function () { setTimeout(fail, 0); });
+  setTimeout(fail, 10000);
+  window.__repairApp = async function () {
+    try {
+      if (navigator.serviceWorker) { var regs = await navigator.serviceWorker.getRegistrations(); for (var i = 0; i < regs.length; i++) await regs[i].unregister(); }
+      if (window.caches) { var keys = await caches.keys(); for (var j = 0; j < keys.length; j++) await caches.delete(keys[j]); }
+    } catch (e) {}
+    location.replace(location.pathname + '?repair=' + Date.now() + (location.hash || ''));
+  };
+})();
+</script>
+<script src="psych-data.js?v=3"></script>
+<script src="rx.js?v=3"></script>
 </body>
 </html>

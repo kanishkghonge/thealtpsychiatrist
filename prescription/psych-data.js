@@ -166,6 +166,36 @@ window.PSYCH = {
     'ECG', 'EEG', 'MRI brain', 'CT head', 'Urine drug screen', 'Serum ferritin', 'Serum calcium', 'Weight & BMI monitoring'
   ],
 
+  // Advice shown as tap-to-add groups; everything is also searchable by typing.
+  adviceGroups: {
+    'Therapy & counselling': [
+      'Psychoeducation given', 'Psychoeducation given to family', 'Supportive psychotherapy',
+      'Cognitive Behavioural Therapy (CBT)', 'Dialectical Behaviour Therapy (DBT)', 'Motivational Enhancement Therapy (MET)',
+      'Motivational interviewing', 'Exposure and Response Prevention (ERP)', 'Interpersonal Therapy (IPT)',
+      'Acceptance and Commitment Therapy (ACT)', 'Mindfulness-based therapy', 'Behaviour therapy',
+      'Relaxation training – Jacobson\'s progressive muscle relaxation (JPMR)', 'Sleep hygiene education',
+      'Trauma-focused therapy (TF-CBT / EMDR)', 'Grief counselling', 'Family therapy', 'Couple / marital therapy',
+      'Relapse prevention counselling', 'Anger management', 'Social skills training', 'Parent management training',
+      'Habit reversal training', 'Problem-solving therapy'
+    ],
+    'Psychological assessment': [
+      'Personality assessment – Rorschach inkblot test', 'Personality assessment – Thematic Apperception Test (TAT)',
+      'Personality assessment – MMPI', 'Personality assessment – 16PF', 'Sentence completion test', 'Draw-a-person test',
+      'IQ assessment – adult (WAIS / Bhatia\'s Battery)', 'IQ assessment – child (WISC / MISIC / Binet-Kamat)',
+      'Social maturity assessment (VSMS)', 'Specific learning disability (SLD) assessment',
+      'ADHD assessment (Conners / Vanderbilt)', 'Autism assessment (ISAA / CARS)', 'Neuropsychological assessment',
+      'Cognitive screening (MMSE / MoCA)', 'Depression rating (HAM-D / PHQ-9)', 'Anxiety rating (HAM-A / GAD-7)',
+      'OCD severity (Y-BOCS)', 'Mania rating (YMRS)', 'Psychosis rating (PANSS / BPRS)', 'Alcohol use screening (AUDIT)'
+    ],
+    'Referral': [
+      'Refer to clinical psychologist', 'Refer to psychologist for counselling', 'Refer to psychiatric social worker',
+      'Refer to de-addiction centre', 'Refer to neurologist', 'Refer to physician for medical evaluation',
+      'Refer to endocrinologist', 'Refer to gynaecologist', 'Refer to special educator / remedial teaching',
+      'Refer to occupational therapist', 'Refer to speech therapist', 'Inpatient admission advised',
+      'Come to emergency if symptoms worsen'
+    ]
+  },
+
   advice: [
     'Take medicines regularly as prescribed', 'Do not stop or change medicines without consulting',
     'Avoid alcohol and recreational drugs', 'Maintain regular sleep schedule', 'Limit screen time before bed',
@@ -175,3 +205,7 @@ window.PSYCH = {
     'Tele-MANAS helpline: 14416', 'Avoid driving if drowsy', 'Healthy balanced diet', 'Stay socially connected'
   ]
 };
+
+// "General advice" group = the plain advice list; all groups are searchable when typing.
+window.PSYCH.adviceGroups['General advice'] = window.PSYCH.advice;
+window.PSYCH.advice = Object.values(window.PSYCH.adviceGroups).flat();
