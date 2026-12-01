@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="theme-color" content="#667eea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Prescription Pad</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>℞</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="rx.css">
+</head>
+<body>
+
+<header class="topbar no-print">
+  <button class="icon-btn" id="btn-back" aria-label="Back" hidden>←</button>
+  <div class="topbar-title">
+    <strong id="top-title">℞ Prescription</strong>
+    <span id="top-sub"></span>
+  </div>
+  <button class="icon-btn" id="btn-settings" title="Settings" aria-label="Settings">⚙</button>
+</header>
+
+<!-- ============ HOME: find or add patient ============ -->
+<section id="scr-home" class="screen no-print">
+  <div class="wrap">
+    <div class="search-box">
+      <span class="search-ico">🔍</span>
+      <input id="home-search" type="search" autocomplete="off" placeholder="Patient name or mobile number" enterkeyhint="search">
+    </div>
+    <div id="backup-nag" class="hint-box" hidden></div>
+    <h3 class="list-title" id="home-list-title">Recent patients</h3>
+    <div id="home-results"></div>
+    <button class="btn primary block" id="btn-add-patient">＋ Add new patient</button>
+  </div>
+</section>
+
+<!-- ============ NEW / EDIT PATIENT ============ -->
+<section id="scr-ptform" class="screen no-print">
+  <div class="wrap">
+    <div class="card">
+      <h2 id="ptform-title">New patient</h2>
+      <div class="field"><label for="pf-name">Name *</label><input id="pf-name" autocapitalize="words" autocomplete="off"></div>
+      <div class="field"><label for="pf-phone">Mobile</label><input id="pf-phone" type="tel" inputmode="tel" autocomplete="off" placeholder="10 digits"></div>
+      <div id="pf-same-phone" class="muted small" hidden></div>
+      <div class="row2">
+        <div class="field"><label for="pf-age">Age</label><input id="pf-age" inputmode="numeric" placeholder="yrs"></div>
+        <div class="field"><label for="pf-sex">Sex</label>
+          <select id="pf-sex"><option value="">–</option><option>F</option><option>M</option><option>Other</option></select></div>
+      </div>
+      <button class="btn primary block" id="pf-save">Save &amp; start prescription</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PATIENT: history + new prescription ============ -->
+<section id="scr-patient" class="screen no-print">
+  <div class="wrap">
+    <div class="card pt-head">
+      <div class="pt-avatar" id="pt-avatar"></div>
+      <div class="pt-info"><b id="pt-name"></b><span id="pt-meta"></span></div>
+      <button class="btn ghost sm" id="pt-edit">Edit</button>
+    </div>
+    <h3 class="list-title">Past prescriptions</h3>
+    <div id="pt-history"></div>
+    <div class="spacer"></div>
+  </div>
+  <nav class="bottombar"><button class="btn primary block" id="btn-new-rx">＋ New prescription</button></nav>
+</section>
+
+<!-- ============ PRESCRIPTION EDITOR ============ -->
+<section id="scr-rx" class="screen no-print">
+ <main>
+  <section class="card">
+    <div class="rx-pt"><b id="rx-pt-name"></b><span id="rx-pt-phone" class="muted"></span></div>
+    <div class="row3">
+      <div class="field"><label for="p-age">Age</label><input id="p-age" inputmode="numeric" placeholder="yrs"></div>
+      <div class="field"><label for="p-sex">Sex</label>
+        <select id="p-sex"><option value="">–</option><option>F</option><option>M</option><option>Other</option></select></div>
+      <div class="field"><label for="p-date">Date</label><input id="p-date" type="date"></div>
+    </div>
+    <div class="seg" id="p-visit"><button type="button" data-v="New">New visit</button><button type="button" data-v="Follow-up">Follow-up</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Chief complaints</h2>
+    <div id="cc-list" class="rows"></div>
+    <div class="ac"><input id="cc-input" autocomplete="off" placeholder="Type complaint…" enterkeyhint="done"></div>
+  </section>
+
+  <section class="card">
+    <h2>History of present illness</h2>
+    <div class="phrase" data-field="hopi" data-list="hopi" data-rows="5" data-placeholder="Type or tap phrases below…"></div>
+  </section>
+
+  <details class="card">
+    <summary><h2>Past, family &amp; personal history</h2></summary>
+    <label class="sub">Past psychiatric / medical</label>
+    <div class="phrase" data-field="past" data-list="pastHistory" data-rows="2"></div>
+    <label class="sub">Family history</label>
+    <div class="phrase" data-field="family" data-list="familyHistory" data-rows="2"></div>
+    <label class="sub">Personal / substance use</label>
+    <div class="phrase" data-field="personal" data-list="personalHistory" data-rows="2"></div>
+    <label class="sub">Current / previous medication</label>
+    <div class="phrase" data-field="prevmeds" data-list="" data-rows="2"></div>
+  </details>
+
+  <details class="card">
+    <summary><h2>Vitals</h2></summary>
+    <div class="row4">
+      <div class="field"><label for="v-bp">BP</label><input id="v-bp" inputmode="numeric" placeholder="120/80"></div>
+      <div class="field"><label for="v-pulse">Pulse</label><input id="v-pulse" inputmode="numeric" placeholder="/min"></div>
+      <div class="field"><label for="v-wt">Wt (kg)</label><input id="v-wt" inputmode="decimal"></div>
+      <div class="field"><label for="v-ht">Ht (cm)</label><input id="v-ht" inputmode="decimal"></div>
+    </div>
+    <p class="muted" id="v-bmi"></p>
+  </details>
+
+  <details class="card" id="mse-card">
+    <summary><h2>Mental status examination</h2></summary>
+    <div id="mse"></div>
+    <label class="sub">Other MSE notes</label>
+    <div class="phrase" data-field="mseNotes" data-list="" data-rows="2"></div>
+  </details>
+
+  <section class="card">
+    <h2>Diagnosis</h2>
+    <div id="dx-chips" class="chips"></div>
+    <div class="ac"><input id="dx-input" autocomplete="off" placeholder="Type diagnosis or ICD code (F32…)" enterkeyhint="done"></div>
+  </section>
+
+  <section class="card" id="med-card">
+    <h2>℞ Medication</h2>
+    <div id="prev-offer"></div>
+    <div id="med-list"></div>
+    <div class="ac"><input id="med-input" autocomplete="off" placeholder="Add medicine – generic or brand…" enterkeyhint="done"></div>
+    <p class="muted small" id="med-db-status"></p>
+  </section>
+
+  <section class="card">
+    <h2>Investigations</h2>
+    <div id="ix-chips" class="chips"></div>
+    <div class="ac"><input id="ix-input" autocomplete="off" placeholder="Type test…" enterkeyhint="done"></div>
+  </section>
+
+  <section class="card">
+    <h2>Advice</h2>
+    <div id="adv-chips" class="chips"></div>
+    <div class="ac"><input id="adv-input" autocomplete="off" placeholder="Type advice…" enterkeyhint="done"></div>
+    <div id="adv-quick" class="quick"></div>
+  </section>
+
+  <section class="card">
+    <h2>Follow-up</h2>
+    <div class="quick" id="fu-quick">
+      <button type="button" data-d="7">1 week</button><button type="button" data-d="14">2 weeks</button>
+      <button type="button" data-d="21">3 weeks</button><button type="button" data-d="30">1 month</button>
+      <button type="button" data-d="60">2 months</button><button type="button" data-d="90">3 months</button>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="fu-date">Date</label><input id="fu-date" type="date"></div>
+      <div class="field"><label for="fu-note">Note</label><input id="fu-note" placeholder="e.g. with reports"></div>
+    </div>
+  </section>
+  <div class="spacer"></div>
+ </main>
+ <nav class="bottombar">
+   <button class="btn ghost" id="btn-preview">Preview</button>
+   <button class="btn primary" id="btn-finish">Finish &amp; send</button>
+ </nav>
+</section>
+
+<!-- ============ VIEW one prescription ============ -->
+<section id="scr-view" class="screen">
+  <div class="paper-wrap"><article id="paper" class="paper"></article></div>
+  <nav class="bottombar no-print">
+    <button class="btn ghost" id="v-edit">Edit</button>
+    <button class="btn ghost" id="v-print">Print</button>
+    <button class="btn primary" id="v-send">Send</button>
+  </nav>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section id="scr-settings" class="screen no-print">
+  <div class="wrap">
+    <p class="muted small">Changes save automatically and show on every prescription. Leave anything blank to hide it.</p>
+    <div class="lh-preview"><div id="lh-preview"></div></div>
+
+    <div class="card">
+      <h2>Doctor &amp; clinic details</h2>
+      <div class="field"><label for="s-name">Doctor name</label><input id="s-name" data-s="name"></div>
+      <div class="field"><label for="s-qual">Qualifications</label><input id="s-qual" data-s="qual" placeholder="MBBS, MD (Psychiatry)"></div>
+      <div class="field"><label for="s-spec">Designation / speciality</label><input id="s-spec" data-s="spec" placeholder="Consultant Psychiatrist"></div>
+      <div class="field"><label for="s-reg">Registration no.</label><input id="s-reg" data-s="reg"></div>
+      <div class="field"><label for="s-clinic">Clinic name</label><input id="s-clinic" data-s="clinic"></div>
+      <div class="field"><label for="s-address">Address</label><textarea id="s-address" data-s="address" rows="2"></textarea></div>
+      <div class="field"><label for="s-timings">Timings</label><input id="s-timings" data-s="timings" placeholder="Mon–Sat 10 am – 6 pm"></div>
+      <div class="row2">
+        <div class="field"><label for="s-phone">Phone</label><input id="s-phone" data-s="phone" type="tel"></div>
+        <div class="field"><label for="s-email">Email</label><input id="s-email" data-s="email" type="email"></div>
+      </div>
+      <div class="field"><label for="s-website">Website</label><input id="s-website" data-s="website" inputmode="url"></div>
+      <div class="field"><label for="s-footer">Footer note</label><textarea id="s-footer" data-s="footer" rows="2"></textarea></div>
+    </div>
+
+    <div class="card">
+      <h2>Logo &amp; signature</h2>
+      <div class="img-up">
+        <div class="img-slot" id="logo-slot"></div>
+        <div class="img-actions">
+          <label class="btn ghost sm">Upload logo<input type="file" id="logo-file" accept="image/*" hidden></label>
+          <button class="btn ghost sm" id="logo-del" type="button">Remove</button>
+        </div>
+      </div>
+      <div class="img-up">
+        <div class="img-slot sig" id="sig-slot"></div>
+        <div class="img-actions">
+          <label class="btn ghost sm">Upload signature<input type="file" id="sig-file" accept="image/*" hidden></label>
+          <button class="btn ghost sm" id="sig-del" type="button">Remove</button>
+        </div>
+      </div>
+      <p class="muted small">Tip: sign on white paper and take a photo. The white background is removed for you.</p>
+    </div>
+
+    <div class="card">
+      <h2>On the prescription</h2>
+      <label class="check"><input type="checkbox" data-s="printMse"> Mental status examination</label>
+      <label class="check"><input type="checkbox" data-s="printHist"> Past / family / personal history</label>
+      <label class="check"><input type="checkbox" data-s="printVitals"> Vitals</label>
+      <label class="check"><input type="checkbox" data-s="printHopi"> History of present illness</label>
+      <div class="field" style="margin-top:8px"><label for="s-cc">WhatsApp country code</label><input id="s-cc" data-s="countryCode" inputmode="numeric" placeholder="91"></div>
+    </div>
+
+    <div class="card">
+      <h2>Backup &amp; data</h2>
+      <p class="muted small" style="margin:0 0 10px">Everything is kept only on this device. A backup has every patient, prescription, learned term and setting, including the logo and signature.</p>
+      <button class="btn wa block" id="btn-send-mc">💬 Send backup to MedCortico</button>
+      <button class="btn primary block" id="btn-export">⬇ Back up everything (download)</button>
+      <label class="btn ghost block">⬆ Import data<input type="file" id="btn-import" accept="application/json,.json" hidden></label>
+      <button class="btn ghost block" id="btn-mock">🧪 Load mock data to try it out</button>
+      <button class="btn danger block" id="btn-wipe">🗑 Remove all data</button>
+      <p class="muted small" id="db-stats"></p>
+    </div>
+
+    <div class="card">
+      <h2>Learned terms</h2>
+      <p class="muted small" style="margin:0 0 8px">Everything you type is learned and suggested first. Remove mistakes here.</p>
+      <input id="learn-search" placeholder="Search learned terms…" autocomplete="off">
+      <div id="learn-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SEND SHEET ============ -->
+<div id="send" class="modal no-print" hidden>
+  <div class="modal-card">
+    <div class="modal-grab"></div>
+    <h3 id="send-title">Prescription saved ✓</h3>
+    <p class="muted small" id="send-sub"></p>
+    <button class="btn wa block" id="send-pt" hidden></button>
+    <div class="send-other">
+      <input id="send-num" type="tel" inputmode="tel" placeholder="Other WhatsApp number">
+      <button class="btn wa" id="send-other">Send</button>
+    </div>
+    <button class="btn ghost block" id="send-pdf">Share as PDF…</button>
+    <button class="btn ghost block" id="send-close">Done</button>
+  </div>
+</div>
+
+<!-- ============ SEND BACKUP TO MEDCORTICO ============ -->
+<div id="mc" class="modal no-print" hidden>
+  <div class="modal-card">
+    <div class="modal-grab"></div>
+    <h3>Send backup to MedCortico</h3>
+    <p class="muted small">All backups are on this device for now. Send one to MedCortico on WhatsApp (+91 85271 83292) every week so nothing is lost if this phone is lost.</p>
+    <button class="btn wa block" id="mc-chat">💬 Open WhatsApp chat</button>
+    <p class="muted small">The backup file downloads and the MedCortico chat opens. Tap 📎 → Document and attach the file.</p>
+    <button class="btn ghost block" id="mc-share">Share backup file…</button>
+    <button class="btn ghost block" id="mc-close">Later</button>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="psych-data.js"></script>
+<script src="rx.js"></script>
+</body>
+</html>
