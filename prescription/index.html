@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 <!-- Release version: bump ?v= on rx.css, psych-data.js, fhir.js and rx.js together on every release -->
-<link rel="stylesheet" href="rx.css?v=4">
+<link rel="stylesheet" href="rx.css?v=5">
 </head>
 <body>
 
@@ -201,7 +201,10 @@
       <div class="field"><label for="s-name">Doctor name</label><input id="s-name" data-s="name"></div>
       <div class="field"><label for="s-qual">Qualifications</label><input id="s-qual" data-s="qual" placeholder="MBBS, MD (Psychiatry)"></div>
       <div class="field"><label for="s-spec">Designation / speciality</label><input id="s-spec" data-s="spec" placeholder="Consultant Psychiatrist"></div>
-      <div class="field"><label for="s-reg">Registration no.</label><input id="s-reg" data-s="reg"></div>
+      <div class="row2">
+        <div class="field"><label for="s-reg">Medical council reg. no.</label><input id="s-reg" data-s="reg" placeholder="DMC-18547"></div>
+        <div class="field"><label for="s-council">Medical council</label><input id="s-council" data-s="council" placeholder="Delhi Medical Council"></div>
+      </div>
       <div class="field"><label for="s-clinic">Clinic name</label><input id="s-clinic" data-s="clinic"></div>
       <div class="field"><label for="s-address">Address</label><textarea id="s-address" data-s="address" rows="2"></textarea></div>
       <div class="field"><label for="s-timings">Timings</label><input id="s-timings" data-s="timings" placeholder="Mon–Sat 10 am – 6 pm"></div>
@@ -319,8 +322,8 @@
   };
 })();
 </script>
-<script src="psych-data.js?v=4"></script>
-<script src="fhir.js?v=4"></script>
-<script src="rx.js?v=4"></script>
+<script src="psych-data.js?v=5"></script>
+<script src="fhir.js?v=5"></script>
+<script src="rx.js?v=5"></script>
 </body>
 </html>

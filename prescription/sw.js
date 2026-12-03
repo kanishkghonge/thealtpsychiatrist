@@ -14,7 +14,7 @@ const APP_CACHE = `rxpad-app-${APP_V}`;
 const DATA_CACHE = `rxpad-data-${DATA_V}`;
 const CORE = [
   './', `rx.css?v=${APP_V}`, `rx.js?v=${APP_V}`, `psych-data.js?v=${APP_V}`, `fhir.js?v=${APP_V}`,
-  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'
+  'manifest.webmanifest', 'signature.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 const DATA_CORE = ['data/complaints.json', 'data/investigations.json', 'data/advice.json', 'data/psych-brands.json'];
 const EXTERNAL = [ // PDF tools, loaded only when a PDF is made

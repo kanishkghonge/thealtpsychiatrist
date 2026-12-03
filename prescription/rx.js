@@ -261,7 +261,7 @@ function attachAC(input, { field, source, onPick, allowAdd = true, mount, showOn
    SETTINGS (stored in IndexedDB, applied live)
    ================================================================ */
 const SETTINGS_DEFAULT = {
-  name: 'Dr. Ananya Kanojia', qual: 'MBBS, MD (Psychiatry)', spec: 'Psychiatrist', reg: '', clinic: '', address: '',
+  name: 'Dr. Ananya Kanojia', qual: 'MBBS, MD (Psychiatry)', spec: 'Psychiatrist', reg: '', council: '', clinic: '', address: '',
   timings: '', phone: '', email: '', website: '',
   footer: 'In case of emergency, contact the nearest hospital or Tele-MANAS helpline 14416.',
   logo: '', signature: '', printMse: true, printHist: false, printVitals: true, printHopi: true, countryCode: '91'
@@ -269,19 +269,30 @@ const SETTINGS_DEFAULT = {
 let settings = { ...SETTINGS_DEFAULT };
 const saveSettings = debounce(() => DB.kvSet('settings', settings), 300);
 
+// Header: logo left, clinic (or doctor) name centred, doctor line under it.
 function letterheadHTML(s) {
-  const right = [s.clinic && `<b>${esc(s.clinic)}</b>`, s.address && esc(s.address).replace(/\n/g, '<br>'), s.timings && `Timings: ${esc(s.timings)}`,
-    [s.phone && `Ph: ${esc(s.phone)}`, s.email && esc(s.email)].filter(Boolean).join(' · '), s.website && esc(s.website)].filter(Boolean);
+  const title = s.clinic || s.name;
+  const sub = [s.clinic && s.name, s.qual, s.spec].filter(Boolean).map(esc).join(' · ');
   return `<div class="lh">
-    ${s.logo ? `<img class="lh-logo" src="${s.logo}" alt="">` : ''}
-    <div class="lh-doc">${s.name ? `<h1>${esc(s.name)}</h1>` : ''}${s.qual ? `<div class="q">${esc(s.qual)}</div>` : ''}${s.spec ? `<div>${esc(s.spec)}</div>` : ''}${s.reg ? `<div>Reg. No: ${esc(s.reg)}</div>` : ''}</div>
-    ${right.length ? `<div class="r">${right.join('<br>')}</div>` : ''}
+    <div class="lh-side">${s.logo ? `<img class="lh-logo" src="${s.logo}" alt="">` : ''}</div>
+    <div class="lh-mid">${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<div class="lh-sub">${sub}</div>` : ''}${s.timings ? `<div class="lh-tm">${esc(s.timings)}</div>` : ''}</div>
+    <div class="lh-side"></div>
   </div>`;
 }
 function signatureHTML(s) {
-  return `<div class="sig"><div>${s.signature ? `<img src="${s.signature}" alt="">` : ''}<div class="sig-line">${esc(s.name)}${s.qual ? '<br>' + esc(s.qual) : ''}${s.reg ? '<br>Reg. ' + esc(s.reg) : ''}</div></div></div>`;
+  return `<div class="sig"><div>${s.signature ? `<img src="${s.signature}" alt="">` : '<div class="sig-space"></div>'}
+    ${s.name ? `<div class="sig-name">${esc(s.name)}</div>` : ''}${s.spec || s.qual ? `<div class="sig-meta">${esc([s.spec, s.qual].filter(Boolean).join(', '))}</div>` : ''}
+    ${s.reg ? `<div class="sig-meta">Reg. No.: ${esc(s.reg)}${s.council ? ` (${esc(s.council)})` : ''}</div>` : ''}</div></div>`;
 }
-function renderLhPreview() { $('#lh-preview').innerHTML = `<div class="paper mini${innerWidth < 640 ? ' compact' : ''}">${letterheadHTML(settings)}${signatureHTML(settings)}</div>`; renderImgSlots(); }
+function footerHTML(s) {
+  const contact = [s.address && esc(s.address).replace(/\n/g, ', '), s.phone && esc(s.phone), s.email && esc(s.email), s.website && esc(s.website)].filter(Boolean);
+  if (!s.footer && !s.clinic && !contact.length) return '';
+  return `<div class="pfoot">
+    ${s.footer ? `<div class="pf-note"><b>Important notice</b> — ${esc(s.footer)}</div>` : ''}
+    ${s.clinic || contact.length ? `<div class="pf-org">${s.clinic ? `<b>${esc(s.clinic)}</b>` : ''}${contact.length ? `<div>${contact.join(' · ')}</div>` : ''}</div>` : ''}
+  </div>`;
+}
+function renderLhPreview() { $('#lh-preview').innerHTML = `<div class="paper mini${innerWidth < 640 ? ' compact' : ''}">${letterheadHTML(settings)}${signatureHTML(settings)}${footerHTML(settings)}</div>`; renderImgSlots(); }
 function renderImgSlots() {
   $('#logo-slot').innerHTML = settings.logo ? `<img src="${settings.logo}" alt="Logo">` : '<span>No logo</span>';
   $('#sig-slot').innerHTML = settings.signature ? `<img src="${settings.signature}" alt="Signature">` : '<span>No signature</span>';
@@ -315,6 +326,24 @@ function processImage(file, { max = 600, clearWhite = false } = {}) {
 }
 $('#logo-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; settings.logo = await processImage(f, { max: 400 }); saveSettings(); renderLhPreview(); e.target.value = ''; toast('Logo updated'); };
 $('#sig-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; settings.signature = await processImage(f, { max: 500, clearWhite: true }); saveSettings(); renderLhPreview(); e.target.value = ''; toast('Signature updated'); };
+// One time per device: fill in Dr. Kanojia's signature (signature.svg, a vector trace) and her
+// council registration number. Removing or replacing them later is kept; this never runs again.
+async function applyDefaultSignature() {
+  if (settings.defaultsV >= 1) return;
+  try {
+    if (!settings.signature) {
+      const svg = await (await fetch('signature.svg')).text();
+      const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      await img.decode();
+      const c = document.createElement('canvas'); c.width = 900; c.height = Math.round(900 * img.height / img.width);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      settings.signature = c.toDataURL('image/png');
+    }
+    if (!settings.reg) settings.reg = 'DMC-18547';
+    settings.defaultsV = 1;
+    await DB.kvSet('settings', settings);
+  } catch (e) { console.warn('Default signature not applied, retrying next start', e); }
+}
 $('#logo-del').onclick = () => { settings.logo = ''; saveSettings(); renderLhPreview(); };
 $('#sig-del').onclick = () => { settings.signature = ''; saveSettings(); renderLhPreview(); };
 
@@ -721,18 +750,30 @@ const bmiOf = v => { const w = parseFloat(v.wt), h = parseFloat(v.ht) / 100; ret
 function renderBMI() { const b = bmiOf(S.vitals); $('#v-bmi').textContent = b ? `BMI ${b} kg/m²` : ''; }
 
 /* MSE */
-function renderMSE() {
+const MSE_HINT = { Mood: 'In the patient’s own words, e.g. "feeling low"' };
+function renderMSE(focusDom) {
   const box = $('#mse'); box.innerHTML = '';
   for (const [dom, opts] of Object.entries(P.mse)) {
     const sel = S.mse[dom] || [];
     const extra = sel.filter(s => !opts.includes(s));
     const d = el('div', { class: 'mse-dom' });
-    d.innerHTML = `<div class="lbl">${esc(dom)}</div><div class="quick">${[...opts, ...extra].map(o => `<button type="button" class="${sel.includes(o) ? 'on' : ''}" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+    d.innerHTML = `<div class="lbl">${esc(dom)}</div><div class="quick">${[...opts, ...extra].map(o => `<button type="button" class="${sel.includes(o) ? 'on' : ''}${opts.includes(o) ? '' : ' own'}" data-o="${esc(o)}">${esc(o)}${opts.includes(o) ? '' : ' <span aria-hidden="true">×</span>'}</button>`).join('')}</div>
+      <div class="mse-own"><input autocomplete="off" enterkeyhint="done" placeholder="${esc(MSE_HINT[dom] || 'Write your own…')}" aria-label="${esc(dom)}: write your own"><button type="button" class="btn ghost sm">Add</button></div>`;
+    const inp = d.querySelector('.mse-own input');
+    const add = () => {
+      const v = inp.value.trim(); if (!v) return;
+      const cur = S.mse[dom] || (S.mse[dom] = []); if (!cur.includes(v)) cur.push(v);
+      changed(); renderMSE(dom);
+    };
+    d.querySelector('.mse-own button').onclick = add;
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    if (focusDom === dom) setTimeout(() => inp.focus());
     d.querySelector('.quick').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       const cur = S.mse[dom] || (S.mse[dom] = []); const o = b.dataset.o; const i = cur.indexOf(o);
       i >= 0 ? cur.splice(i, 1) : cur.push(o); if (!cur.length) delete S.mse[dom];
-      b.classList.toggle('on', i < 0); changed();
+      if (b.classList.contains('own')) b.remove(); else b.classList.toggle('on', i < 0);
+      changed();
     };
     box.appendChild(d);
   }
@@ -905,6 +946,7 @@ function renderEditor() {
 
 async function finish() {
   S.status = 'final'; S.finalized = S.finalized || Date.now();
+  if (!S.no) { S.no = (await DB.kvGet('rxSeq', 0)) + 1; await DB.kvSet('rxSeq', S.no); }
   // learn everything typed in this prescription
   S.cc.forEach(c => c.d && learn('dur', c.d));
   for (const f of Object.keys(phraseAreas)) learnPhrases(f, S[f]);
@@ -927,32 +969,47 @@ $('#btn-preview').onclick = async () => { await persist.flush(); go('/view/' + S
 /* ================================================================
    VIEW / PRINT / SEND
    ================================================================ */
-function para(title, body) { return body && String(body).trim() ? `<div class="ps"><h4>${esc(title)}</h4><p>${esc(String(body).trim())}</p></div>` : ''; }
-function list(title, arr) { return arr && arr.length ? `<div class="ps"><h4>${esc(title)}</h4><ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''; }
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const longDate = iso => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return `${+d} ${MONTHS[+m - 1]} ${y}`; };
+const clock = t => t ? new Date(t).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase() : '';
+const rxNo = R => R.no ? `RX-${String(R.patient.date || '').slice(0, 4)}-${String(R.no).padStart(4, '0')}` : `RX-${String(R.id || '').slice(-6).toUpperCase()}`;
+const sec = (title, inner) => inner ? `<section class="ps"><h4>${esc(title)}</h4>${inner}</section>` : '';
+const kv = (k, v) => v && String(v).trim() ? `<p class="kv"><b>${esc(k)}:</b> ${esc(String(v).trim())}</p>` : '';
 function paperHTML(R) {
   const s = settings, p = R.patient, v = R.vitals;
   const b = bmiOf(v);
   const vit = [v.bp && `BP ${v.bp} mmHg`, v.pulse && `Pulse ${v.pulse}/min`, v.wt && `Wt ${v.wt} kg`, v.ht && `Ht ${v.ht} cm`, b && `BMI ${b}`].filter(Boolean).join(' · ');
-  const mse = Object.entries(R.mse).filter(([, a]) => a.length).map(([d, a]) => `${d}: ${a.join(', ')}`);
-  if (R.mseNotes.trim()) mse.push(R.mseNotes.trim());
-  const meds = R.meds.map((m, i) => `<tr><td class="n">${i + 1}.</td><td><div class="mn">${esc(m.name)}</div>${m.comp ? `<div class="mc">${esc(m.comp)}</div>` : ''}${m.instr ? `<div class="mi">${esc(m.instr)}</div>` : ''}</td>
-    <td class="c-fq"><span class="fq">${esc(m.freq)}</span>${freqWords(m.freq) ? `<div class="mi">${esc(freqWords(m.freq))}</div>` : ''}</td>
-    <td class="c-tm">${esc(m.timing)}</td><td class="c-du">${m.dur ? `${esc(m.dur)} ${esc(m.unit)}` : ''}${qty(m) ? ` <span class="mi">(Qty ${qty(m)})</span>` : ''}</td></tr>`).join('');
+  const mse = Object.entries(R.mse).filter(([, a]) => a.length);
+  const row = (k, val) => val ? `<dt>${k}</dt><dd>${esc(val)}</dd>` : '';
+  const meds = R.meds.map(m => `<tr><td><div class="mn">${esc(m.name)}</div>${m.comp ? `<div class="mc">${esc(m.comp)}</div>` : ''}</td>
+    <td class="c-fq"><span class="fq">${esc(m.freq)}</span>${freqWords(m.freq) ? `<div class="mc">${esc(freqWords(m.freq))}</div>` : ''}</td>
+    <td class="c-tm">${esc(m.timing)}</td><td class="c-du">${m.dur ? `${esc(m.dur)} ${esc(m.unit)}` : ''}${qty(m) ? `<div class="mc">Qty ${qty(m)}</div>` : ''}</td>
+    <td class="c-in">${esc(m.instr)}</td></tr>`).join('');
+  const assess = [
+    s.printHist ? kv('Past history', R.past) + kv('Family history', R.family) + kv('Personal history', R.personal) : '',
+    kv('Past treatment history', R.prevmeds),
+    s.printVitals && vit ? kv('Vitals', vit) : '',
+    s.printMse && (mse.length || R.mseNotes.trim()) ? `<div class="kv"><b>Mental status examination:</b><ul class="mse-l">${mse.map(([d, a]) => `<li><span>${esc(d)}</span> ${esc(a.join(', '))}</li>`).join('')}${R.mseNotes.trim() ? `<li>${esc(R.mseNotes.trim())}</li>` : ''}</ul></div>` : '',
+    R.dx.length ? `<p class="kv dx"><b>Provisional diagnosis:</b> ${esc(R.dx.join('; '))}</p>` : ''
+  ].join('');
   return `${letterheadHTML(s)}
-    <div class="pt"><span><b>${esc(p.name)}</b></span>${p.age || p.sex ? `<span>${esc([p.age && p.age + ' yrs', p.sex].filter(Boolean).join(' / '))}</span>` : ''}${p.phone ? `<span>${esc(fmtPhone(p.phone))}</span>` : ''}${p.visit ? `<span>${esc(p.visit)}</span>` : ''}<span style="margin-left:auto">Date: <b>${fmtDate(p.date)}</b></span></div>
-    ${R.cc.length ? `<div class="ps"><h4>Chief complaints</h4><ul>${R.cc.map(c => `<li>${esc(c.t)}${c.d ? ` — ${esc(c.d)}` : ''}</li>`).join('')}</ul></div>` : ''}
-    ${s.printHopi ? para('History of present illness', R.hopi) : ''}
-    ${s.printHist ? para('Past history', R.past) + para('Family history', R.family) + para('Personal history', R.personal) : ''}
-    ${para('Current / previous medication', R.prevmeds)}
-    ${s.printVitals && vit ? `<div class="ps"><h4>Vitals</h4><p>${esc(vit)}</p></div>` : ''}
-    ${s.printMse && mse.length ? list('Mental status examination', mse) : ''}
-    ${list('Diagnosis', R.dx)}
-    ${R.meds.length ? `<div class="rx-sym">℞</div><table class="rxt"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Duration</th></tr></thead><tbody>${meds}</tbody></table>` : ''}
-    ${list('Investigations', R.ix)}
-    ${list('Advice', R.adv)}
-    ${R.fu.date || R.fu.note ? `<div class="fu">Follow-up: ${R.fu.date ? fmtDate(R.fu.date) : ''}${R.fu.note ? ` — ${esc(R.fu.note)}` : ''}</div>` : ''}
+    <div class="pbox">
+      <div class="pbox-h">Patient &amp; consultation details</div>
+      <div class="pbox-g">
+        <dl>${row('Patient name', p.name)}${row('Age', p.age && p.age + ' yrs')}${row('Gender', ({ M: 'Male', F: 'Female' })[p.sex] || p.sex)}${row('Mobile', p.phone && fmtPhone(p.phone))}</dl>
+        <dl>${row('Prescriber', s.name)}${row('Speciality', s.spec)}${row('Consultation', p.visit && (p.visit === 'New' ? 'New consultation' : 'Follow-up consultation'))}</dl>
+        <div class="pbox-id"><b>${esc(rxNo(R))}</b><span>${longDate(p.date)}</span><span>${clock(R.finalized || R.created)}</span></div>
+      </div>
+    </div>
+    ${sec('Chief complaint', R.cc.length ? `<p>${R.cc.map(c => esc(c.t) + (c.d ? ` – ${esc(c.d)}` : '')).join(', ')}</p>` : '')}
+    ${s.printHopi && R.hopi.trim() ? sec('History of present illness', `<p>${esc(R.hopi.trim())}</p>`) : ''}
+    ${sec('Clinical assessment', assess)}
+    ${sec('Medications', R.meds.length ? `<table class="rxt"><thead><tr><th>Medicine</th><th>Dose</th><th>When</th><th>Duration</th><th>Instructions</th></tr></thead><tbody>${meds}</tbody></table>` : '')}
+    ${sec('Investigations', R.ix.length ? `<p>${esc(R.ix.join(', '))}</p>` : '')}
+    ${sec('Advice', R.adv.length ? `<ol class="adv-l">${R.adv.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` : '')}
+    ${sec('Follow-up', R.fu.date || R.fu.note ? `<p>Next follow-up: <b>${R.fu.date ? longDate(R.fu.date) : ''}</b>${R.fu.note ? `${R.fu.date ? ' — ' : ''}${esc(R.fu.note)}` : ''}</p>` : '')}
     ${signatureHTML(s)}
-    ${s.footer ? `<div class="pfoot">${esc(s.footer)}</div>` : ''}`;
+    ${footerHTML(s)}`;
 }
 let V = null; // prescription being viewed
 function renderView() {
@@ -1171,6 +1228,7 @@ async function loadAll() {
   for (const r of await DB.all('terms')) learnedFor(r.f).set(norm(r.t), r);
   meddef = new Map((await DB.all('meddef')).map(d => [d.k, d]));
   settings = { ...SETTINGS_DEFAULT, ...(await DB.kvGet('settings', {})) };
+  await applyDefaultSignature();
   await loadPatients();
 }
 (async () => {

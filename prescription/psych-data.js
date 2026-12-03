@@ -85,8 +85,10 @@ window.PSYCH = {
     'Appearance & behaviour': ['Well kempt', 'Poorly kempt', 'Cooperative', 'Uncooperative', 'Eye contact maintained',
       'Eye contact poor', 'Rapport established', 'Psychomotor retardation', 'Psychomotor agitation', 'Restless', 'Guarded'],
     'Speech': ['Normal rate & volume', 'Relevant & coherent', 'Reduced output', 'Increased output', 'Pressured', 'Slow', 'Low volume', 'Irrelevant'],
-    'Mood': ['Euthymic', 'Sad', 'Anxious', 'Irritable', 'Elated', 'Angry', 'Fearful'],
-    'Affect': ['Appropriate', 'Congruent', 'Reactive', 'Restricted', 'Blunted', 'Flat', 'Labile', 'Incongruent'],
+    // Mood is subjective: written in the patient's own words, so it has no presets.
+    'Mood': [],
+    'Affect': ['Euthymic', 'Sad', 'Anxious', 'Irritable', 'Elated', 'Fearful', 'Angry',
+      'Reactive', 'Restricted', 'Blunted', 'Flat', 'Labile', 'Euphoric'],
     'Thought': ['No formal thought disorder', 'Ideas of hopelessness', 'Ideas of worthlessness', 'Ideas of guilt',
       'Death wishes', 'Suicidal ideation', 'Obsessions', 'Preoccupations', 'Delusion of persecution',
       'Delusion of reference', 'Delusion of grandiosity', 'Delusion of infidelity', 'Flight of ideas', 'Loosening of association'],
