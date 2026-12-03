@@ -17,12 +17,23 @@ const fmtPhone = p => { const d = digits(p); return d.length === 10 ? d.slice(0,
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2400); }
 
 /* ---------------- IndexedDB ---------------- */
+// STORES = the app's own records (these go into backups). The 'fhir' store holds the same data as
+// FHIR R4 resources (see fhir.js). It is written in the SAME transaction as every patient,
+// prescription and settings save, so the two can never disagree, and it can always be rebuilt.
 const STORES = ['terms', 'meddef', 'patients', 'rx', 'kv'];
+const FM = window.FHIRMAP; // undefined only if fhir.js failed to load: the app still works, FHIR is rebuilt next start
+const FHIR_V = FM ? 'm' + FM.MAP_V : '';
+const fhirOf = { // store → { grp, resources } for a saved record
+  patients: v => ({ grp: 'pt:' + v.id, res: FM.patientResources(v) }),
+  rx: v => ({ grp: 'rx:' + v.id, res: FM.rxResources(v) }),
+  kv: v => v.k === 'settings' ? { grp: 'settings', res: FM.settingsResources({ ...SETTINGS_DEFAULT, ...v.v }) } : null
+};
+const fhirGrp = { patients: k => 'pt:' + k, rx: k => 'rx:' + k };
 const DB = {
   db: null,
   open() {
     return new Promise((res, rej) => {
-      const r = indexedDB.open('altrx', 2);
+      const r = indexedDB.open('altrx', 3);
       r.onupgradeneeded = () => {
         const d = r.result;
         if (!d.objectStoreNames.contains('terms')) d.createObjectStore('terms', { keyPath: 'k' });
@@ -30,23 +41,67 @@ const DB = {
         if (!d.objectStoreNames.contains('patients')) d.createObjectStore('patients', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('rx')) d.createObjectStore('rx', { keyPath: 'id' }).createIndex('patientId', 'patientId');
         if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv', { keyPath: 'k' });
+        if (!d.objectStoreNames.contains('fhir')) d.createObjectStore('fhir', { keyPath: 'key' }).createIndex('grp', 'grp'); // { key: 'Patient/pt-x', grp, resource }
       };
-      r.onsuccess = () => { this.db = r.result; res(); };
+      // An older copy of the app open in another tab/window keeps the old database version open and
+      // holds up the upgrade until it closes: say so instead of hanging silently.
+      r.onblocked = () => toast('Updating storage – please close other tabs of this app');
+      r.onsuccess = () => {
+        this.db = r.result;
+        this.db.onversionchange = () => { this.db.close(); this.db = null; toast('App updated in another tab – reloading'); setTimeout(() => location.reload(), 800); };
+        res();
+      };
       r.onerror = () => rej(r.error);
     });
   },
+  // fn gets (objectStore, transaction). Writes to patients/rx/kv also open the fhir store.
   req(store, mode, fn) {
     return new Promise((res, rej) => {
       if (!this.db) return res(undefined);
-      const tx = this.db.transaction(store, mode); const r = fn(tx.objectStore(store));
+      const stores = mode === 'readwrite' && FM && fhirOf[store] ? [store, 'fhir'] : store;
+      const tx = this.db.transaction(stores, mode); const r = fn(tx.objectStore(store), tx);
       tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error);
     });
   },
+  // Replace the FHIR resources of one record (removes ones that no longer exist, e.g. a deleted medicine).
+  mirror(tx, s, v) {
+    if (!FM || !fhirOf[s]) return;
+    let m;
+    try { m = fhirOf[s](v); } catch (e) { console.error('FHIR mapping failed', e); this.fhirBroken = true; return; }
+    if (!m) return;
+    const fs = tx.objectStore('fhir'), keep = new Set(m.res.map(FM.keyOf));
+    const old = fs.index('grp').getAllKeys(m.grp);
+    old.onsuccess = () => old.result.forEach(k => { if (!keep.has(k)) fs.delete(k); });
+    m.res.forEach(resource => fs.put({ key: FM.keyOf(resource), grp: m.grp, resource }));
+  },
+  unmirror(tx, s, k) {
+    if (!FM || !fhirGrp[s]) return;
+    const fs = tx.objectStore('fhir'), old = fs.index('grp').getAllKeys(fhirGrp[s](k));
+    old.onsuccess = () => old.result.forEach(x => fs.delete(x));
+  },
   get(s, k) { return this.req(s, 'readonly', o => o.get(k)); },
   all(s) { return this.req(s, 'readonly', o => o.getAll()).then(r => r || []); },
-  put(s, v) { return this.req(s, 'readwrite', o => o.put(v)); },
-  del(s, k) { return this.req(s, 'readwrite', o => o.delete(k)); },
-  putMany(s, list) { return this.req(s, 'readwrite', o => { list.forEach(v => o.put(v)); }); },
+  put(s, v) { return this.req(s, 'readwrite', (o, tx) => { const r = o.put(v); this.mirror(tx, s, v); return r; }); },
+  del(s, k) { return this.req(s, 'readwrite', (o, tx) => { const r = o.delete(k); this.unmirror(tx, s, k); return r; }); },
+  putMany(s, list) { return this.req(s, 'readwrite', (o, tx) => { list.forEach(v => { o.put(v); this.mirror(tx, s, v); }); }); },
+  // Rebuild the whole FHIR store from the app's records (first start after this update, after a
+  // mapping change (MAP_V), or if a mapping ever failed). Uses a cursor, so prescriptions are never all in memory.
+  async rebuildFhir() {
+    if (!FM || !this.db) return;
+    this.fhirBroken = false;
+    await new Promise((res, rej) => {
+      const tx = this.db.transaction(['fhir', 'patients', 'rx', 'kv'], 'readwrite');
+      tx.objectStore('fhir').clear();
+      const s = tx.objectStore('kv').get('settings');
+      s.onsuccess = () => this.mirror(tx, 'kv', s.result || { k: 'settings', v: {} });
+      for (const st of ['patients', 'rx']) {
+        const c = tx.objectStore(st).openCursor();
+        c.onsuccess = () => { const cur = c.result; if (!cur) return; this.mirror(tx, st, cur.value); cur.continue(); };
+      }
+      tx.oncomplete = res; tx.onerror = () => rej(tx.error);
+    });
+    if (!this.fhirBroken) await this.kvSet('fhirV', FHIR_V);
+  },
   byIndex(s, idx, k) { return this.req(s, 'readonly', o => o.index(idx).getAll(k)).then(r => r || []); },
   async kvGet(k, d) { const r = await this.get('kv', k); return r ? r.v : d; },
   kvSet(k, v) { return this.put('kv', { k, v }); },
@@ -285,6 +340,20 @@ async function exportAll() {
 }
 $('#btn-export').onclick = exportAll;
 
+// FHIR R4 transaction Bundle of everything on this device. POST it to a FHIR server's base URL
+// (e.g. HAPI: POST http://host:8080/fhir with Content-Type application/fhir+json).
+$('#btn-fhir').onclick = async () => {
+  if (!FM) { toast('FHIR export unavailable – reload the app'); return; }
+  await saveSettings.flush(); await persist.flush();
+  if (DB.fhirBroken || (await DB.kvGet('fhirV', '')) !== FHIR_V) await DB.rebuildFhir();
+  const recs = await DB.all('fhir');
+  const order = k => k.startsWith('Practitioner') || k.startsWith('Organization') ? 0 : k.startsWith('Patient') ? 1 : k.startsWith('Encounter') ? 2 : 3;
+  recs.sort((a, b) => order(a.key) - order(b.key) || a.key.localeCompare(b.key));
+  const bundle = FM.transactionBundle(recs.map(r => r.resource));
+  download(new Blob([JSON.stringify(bundle, null, 1)], { type: 'application/fhir+json' }), `fhir-r4-bundle-${today()}.json`);
+  toast(`FHIR bundle saved: ${recs.length} resources`);
+};
+
 // Send backup to yourself on WhatsApp (via the phone's share sheet).
 // Shared as .txt because browsers refuse to share .json files; the contents are the same
 // and "Import data" accepts either.
@@ -376,16 +445,17 @@ $('#btn-wipe').onclick = async () => {
   const typed = prompt(`This permanently deletes ALL data on this device: ${nPts} patients, ${nRx} prescriptions, learned terms and settings (including logo and signature). It cannot be undone, so take a backup first.\n\nType DELETE to confirm.`);
   if (typed == null) return;
   if (typed.trim().toUpperCase() !== 'DELETE') { toast('Not deleted – you must type DELETE'); return; }
-  for (const s of STORES) await DB.req(s, 'readwrite', o => o.clear());
+  for (const s of [...STORES, 'fhir']) await DB.req(s, 'readwrite', o => o.clear());
+  await DB.rebuildFhir(); // leaves just the default Practitioner/Organization
   await loadAll(); fillSettingsForm(); renderLearned(); renderStats();
   toast('All data removed');
 };
 
 async function renderStats() {
-  const [nRx, nPts] = await Promise.all([DB.count('rx'), DB.count('patients')]);
+  const [nRx, nPts, nF] = await Promise.all([DB.count('rx'), DB.count('patients'), DB.count('fhir')]);
   const n = [...learned.values()].reduce((s, m) => s + m.size, 0);
   const lb = await DB.kvGet('lastBackup', 0), mc = await DB.kvGet('lastSentMC', 0);
-  $('#db-stats').textContent = `${nPts} patients · ${nRx} prescriptions · ${n} learned terms. Last backup: ${lb ? new Date(lb).toLocaleString() : 'never'} · Last sent on WhatsApp: ${mc ? new Date(mc).toLocaleDateString() : 'never'}`;
+  $('#db-stats').textContent = `${nPts} patients · ${nRx} prescriptions · ${n} learned terms · ${nF} FHIR R4 resources. Last backup: ${lb ? new Date(lb).toLocaleString() : 'never'} · Last sent on WhatsApp: ${mc ? new Date(mc).toLocaleDateString() : 'never'}`;
 }
 // Weekly reminder on the home screen
 async function renderBackupNag() {
@@ -1114,6 +1184,9 @@ async function loadAll() {
   await render();
   window.__rxStarted = true; // tells the start-up safety net in index.html that all is well
   const bf = document.getElementById('boot-fail'); if (bf) bf.style.display = 'none';
+  // First start with FHIR (or mapping changed): build the FHIR copy in the background, after the
+  // app is already on screen. Saves made meanwhile are mirrored anyway; failures are retried next start.
+  try { if (FM && (await DB.kvGet('fhirV', '')) !== FHIR_V) await DB.rebuildFhir(); } catch (e) { console.error('FHIR rebuild failed', e); }
 })();
 window.addEventListener('pagehide', () => { persist.flush(); saveSettings.flush(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persist.flush(); saveSettings.flush(); } });

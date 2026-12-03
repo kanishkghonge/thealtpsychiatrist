@@ -16,8 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
-<!-- Release version: bump ?v= on rx.css, psych-data.js and rx.js together on every release -->
-<link rel="stylesheet" href="rx.css?v=3">
+<!-- Release version: bump ?v= on rx.css, psych-data.js, fhir.js and rx.js together on every release -->
+<link rel="stylesheet" href="rx.css?v=4">
 </head>
 <body>
 
@@ -247,6 +247,7 @@
       <button class="btn wa block" id="btn-send-mc">💬 Send backup to yourself on WhatsApp</button>
       <button class="btn primary block" id="btn-export">⬇ Back up everything (download)</button>
       <label class="btn ghost block">⬆ Import data<input type="file" id="btn-import" accept="application/json,.json,text/plain,.txt" hidden></label>
+      <button class="btn ghost block" id="btn-fhir">⬇ Export FHIR R4 bundle (for a FHIR server)</button>
       <button class="btn ghost block" id="btn-mock">🧪 Load mock data to try it out</button>
       <button class="btn danger block" id="btn-wipe">🗑 Remove all data</button>
       <p class="muted small" id="db-stats"></p>
@@ -318,7 +319,8 @@
   };
 })();
 </script>
-<script src="psych-data.js?v=3"></script>
-<script src="rx.js?v=3"></script>
+<script src="psych-data.js?v=4"></script>
+<script src="fhir.js?v=4"></script>
+<script src="rx.js?v=4"></script>
 </body>
 </html>

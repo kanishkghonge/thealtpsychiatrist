@@ -1,7 +1,7 @@
 /* Service worker: makes the prescription pad open and work without internet.
 
    Versions come from the registration URL (sw.js?v=APP_V&d=DATA_V), set in rx.js / index.html:
-   - APP_V: bump in index.html (the ?v= on rx.css, psych-data.js, rx.js) on every release.
+   - APP_V: bump in index.html (the ?v= on rx.css, psych-data.js, fhir.js, rx.js) on every release.
    - DATA_V: bump in rx.js only when files in data/ are regenerated.
 
    App files are versioned URLs, so a new page can never be paired with old code. When online,
@@ -13,7 +13,7 @@ const DATA_V = params.get('d') || 'd1';
 const APP_CACHE = `rxpad-app-${APP_V}`;
 const DATA_CACHE = `rxpad-data-${DATA_V}`;
 const CORE = [
-  './', `rx.css?v=${APP_V}`, `rx.js?v=${APP_V}`, `psych-data.js?v=${APP_V}`,
+  './', `rx.css?v=${APP_V}`, `rx.js?v=${APP_V}`, `psych-data.js?v=${APP_V}`, `fhir.js?v=${APP_V}`,
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 const DATA_CORE = ['data/complaints.json', 'data/investigations.json', 'data/advice.json', 'data/psych-brands.json'];
