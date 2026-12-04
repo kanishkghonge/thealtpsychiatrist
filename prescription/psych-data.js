@@ -85,8 +85,8 @@ window.PSYCH = {
     'Appearance & behaviour': ['Well kempt', 'Poorly kempt', 'Cooperative', 'Uncooperative', 'Eye contact maintained',
       'Eye contact poor', 'Rapport established', 'Psychomotor retardation', 'Psychomotor agitation', 'Restless', 'Guarded'],
     'Speech': ['Normal rate & volume', 'Relevant & coherent', 'Reduced output', 'Increased output', 'Pressured', 'Slow', 'Low volume', 'Irrelevant'],
-    // Mood is subjective: written in the patient's own words, so it has no presets.
-    'Mood': [],
+    // Mood is subjective: in the patient's own words (common phrases here, or write your own).
+    'Mood': ['"I am feeling low"', '"I am feeling good"', '"I am fine"'],
     'Affect': ['Euthymic', 'Sad', 'Anxious', 'Irritable', 'Elated', 'Fearful', 'Angry',
       'Reactive', 'Restricted', 'Blunted', 'Flat', 'Labile', 'Euphoric'],
     'Thought': ['No formal thought disorder', 'Ideas of hopelessness', 'Ideas of worthlessness', 'Ideas of guilt',
