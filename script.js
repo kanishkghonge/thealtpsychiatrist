@@ -649,9 +649,31 @@ async function submitBooking() {
         }
         showConfirmation();
     } catch (err) {
-        errorEl.textContent = err.message && err.message !== 'Failed to fetch'
-            ? err.message
-            : "We couldn't reach the booking system. Check your connection and try again.";
+        // Online booking failed: let the patient send their booking to the clinic on WhatsApp
+        // so the request isn't lost. (The booking server currently fails when a phone number
+        // is already registered under a different name; that fails with a network error.)
+        const dateString = selectedDate.toLocaleDateString('en-IN',
+            { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        const waText = [
+            'Hello, I could not complete my booking online. Please book this appointment for me:',
+            'Name: ' + bookingData.name,
+            'Phone: ' + bookingData.phone,
+            'Email: ' + bookingData.email,
+            'Type: ' + plan.label + ' (Rs ' + plan.fee + ')',
+            'Date: ' + dateString,
+            'Time: ' + formatTime(selectedTime),
+            'Concern: ' + bookingData.helpWith
+        ].join('\n');
+
+        errorEl.textContent = "We couldn't complete your booking online. Please send your booking to the clinic on WhatsApp and we'll confirm it for you. ";
+        const wa = document.createElement('a');
+        wa.href = 'https://wa.me/919862977905?text=' + encodeURIComponent(waText);
+        wa.target = '_blank';
+        wa.rel = 'noopener';
+        wa.className = 'wa-fallback-btn';
+        wa.textContent = 'Send booking on WhatsApp';
+        errorEl.appendChild(wa);
+        console.warn('Booking failed:', err);
     } finally {
         bookingInFlight = false;
         label.textContent = 'Confirm & Pay';

@@ -1055,3 +1055,18 @@ select.form-input {
     color: #667eea;
     font-weight: 600;
 }
+
+.wa-fallback-btn {
+    display: block;
+    margin-top: 12px;
+    padding: 14px;
+    text-align: center;
+    background: #25d366;
+    color: #fff;
+    font-weight: 700;
+    border-radius: 12px;
+    text-decoration: none;
+}
+.wa-fallback-btn:hover {
+    background: #1ebe5b;
+}
