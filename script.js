@@ -159,6 +159,10 @@ function setupFormHandlers() {
                 alert('Please enter a valid 10-digit mobile number');
                 return;
             }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bookingData.email)) {
+                alert('Please enter a valid email address');
+                return;
+            }
             
             showPage('patient-info-2');
         });
@@ -588,7 +592,8 @@ function buildComplaint() {
         ? 'Yes - ' + (bookingData.treatmentDetails || '') : 'No'));
     const flags = (bookingData.emergencyFlags || []).filter(f => f !== 'none');
     lines.push('Safety screen: ' + (flags.length ? 'FLAGGED - ' + flags.join(', ') : 'None'));
-    return lines.join('\n');
+    // Sent as one line, like the working MedCortico integration
+    return lines.join(' | ').replace(/[\r\n]+/g, ' ').slice(0, 1000);
 }
 
 // Book the appointment with the backend
@@ -604,12 +609,13 @@ async function submitBooking() {
         return;
     }
 
+    // Same shape as the working MedCortico integration: email always sent.
     const customer = {
         name: bookingData.name,
-        phone: '+91' + bookingData.phone,
+        phone: '+91' + bookingData.phone.replace(/^0+/, ''),
+        email: bookingData.email,
         gender: apiGender()
     };
-    if (bookingData.email) customer.email = bookingData.email;
 
     const body = {
         customer,
@@ -636,7 +642,11 @@ async function submitBooking() {
         if (!res.ok || data.success === false) {
             throw new Error(bookingErrorMessage(data));
         }
-        console.log('Booking response:', data);
+        // MedCortico returns a payment link; send the patient there to pay.
+        if (data && data.payment_url) {
+            window.location.href = data.payment_url;
+            return;
+        }
         showConfirmation();
     } catch (err) {
         errorEl.textContent = err.message && err.message !== 'Failed to fetch'
@@ -644,7 +654,7 @@ async function submitBooking() {
             : "We couldn't reach the booking system. Check your connection and try again.";
     } finally {
         bookingInFlight = false;
-        label.textContent = 'Confirm Booking';
+        label.textContent = 'Confirm & Pay';
         button.disabled = !document.getElementById('terms-agree').checked;
     }
 }
