@@ -1,6 +1,27 @@
+// Booking backend (MedCortico)
+const API_BASE = 'https://b2b.medcortico.com/api';
+const PRACTITIONER_ID = 'HLC-PRAC-2026-00002';
+
+// The three booking plans. `type` is the slot name without the practitioner prefix.
+const PLANS = {
+    main:     { slot: 'hlc_prac_2026_00002_consultation_vc',          type: 'consultation_vc',          fee: 800, label: 'New Consultation' },
+    followup: { slot: 'hlc_prac_2026_00002_consultation_vc_repeat',   type: 'consultation_vc_repeat',   fee: 500, label: 'Follow-up Consultation' },
+    discount: { slot: 'hlc_prac_2026_00002_consultation_vc_discount', type: 'consultation_vc_discount', fee: 300, label: 'Follow-up Consultation' }
+};
+
+// Codes typed on the coupon screen, also usable in a link as ?code=...
+const COUPON_CODES = {
+    followtap: 'followup',
+    discounttap: 'discount'
+};
+
 // Global variables
-let selectedDate = null;
-let selectedTime = null;
+let selectedDate = null;   // Date object
+let selectedTime = null;   // "HH:MM:SS" as the API expects
+let selectedPlanKey = null;
+let planFromLink = false;
+let slotRequestId = 0;
+let bookingInFlight = false;
 let bookingData = {
     consultationFee: 0
 };
@@ -10,6 +31,7 @@ let testimonialInterval = null;
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
+    applyPlanFromLink();
     startInactivityTimer();
     setupEventListeners();
     initTestimonials();
@@ -32,21 +54,20 @@ function setupEventListeners() {
         });
     }
 
-    // Consultation type fee display
-    const consultTypeSelect = document.getElementById('consultation-type');
-    if (consultTypeSelect) {
-        consultTypeSelect.addEventListener('change', function() {
-            const feeAmount = document.getElementById('fee-amount');
-            if (this.value === 'new') {
-                feeAmount.textContent = '₹800';
-                bookingData.consultationFee = 800;
-            } else if (this.value === 'followup') {
-                feeAmount.textContent = '₹500';
-                bookingData.consultationFee = 500;
-            } else {
-                feeAmount.textContent = '-';
-                bookingData.consultationFee = 0;
+    // Coupon code form
+    const couponForm = document.getElementById('coupon-form');
+    if (couponForm) {
+        couponForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const input = document.getElementById('coupon-code');
+            const planKey = COUPON_CODES[input.value.trim().toLowerCase()];
+            const errorEl = document.getElementById('coupon-error');
+            if (!planKey) {
+                errorEl.textContent = 'That code is not valid. Please check the code the clinic sent you.';
+                return;
             }
+            errorEl.textContent = '';
+            choosePlan(planKey);
         });
     }
 
@@ -129,7 +150,8 @@ function setupFormHandlers() {
                 bookingData.gender = genderSelect.options[genderSelect.selectedIndex].text;
             }
             
-            bookingData.phone = document.getElementById('patient-phone').value;
+            bookingData.phone = document.getElementById('patient-phone').value.trim();
+            bookingData.email = document.getElementById('patient-email').value.trim();
             
             // Validate phone
             const phoneRegex = /^[0-9]{10}$/;
@@ -147,10 +169,6 @@ function setupFormHandlers() {
     if (form2) {
         form2.addEventListener('submit', function(e) {
             e.preventDefault();
-            
-            const consultType = document.getElementById('consultation-type');
-            bookingData.consultationType = consultType.value;
-            bookingData.consultationTypeText = consultType.options[consultType.selectedIndex].text;
             
             const helpWith = document.getElementById('help-with');
             bookingData.helpWith = helpWith.options[helpWith.selectedIndex].text;
@@ -214,7 +232,7 @@ function setupFormHandlers() {
             // If emergency situation detected, show alert
             if (emergencyFlags.includes('self-harm') || emergencyFlags.includes('harm-others') || 
                 emergencyFlags.includes('confusion') || emergencyFlags.includes('psychotic')) {
-                const emergencyMsg = 'IMPORTANT: You have indicated experiencing a psychiatric emergency. While you can proceed with booking, if this is an immediate crisis, please call emergency services (112/102) or visit the nearest emergency department immediately.';
+                const emergencyMsg = 'IMPORTANT: You have indicated experiencing a psychiatric emergency. While you can proceed with booking, if this is an immediate crisis, please call Tele-MANAS on 14416 (free, 24x7), call emergency services (112/102), or visit the nearest emergency department immediately.';
                 
                 if (confirm(emergencyMsg)) {
                     updateReviewPage();
@@ -235,10 +253,62 @@ function updateReviewPage() {
     );
     
     document.getElementById('summary-date').textContent = 'Date: ' + dateString;
-    document.getElementById('summary-time').textContent = 'Time: ' + selectedTime;
+    document.getElementById('summary-time').textContent = 'Time: ' + formatTime(selectedTime);
     document.getElementById('summary-name').textContent = 'Patient: ' + bookingData.name;
-    document.getElementById('summary-consult-type').textContent = 'Type: ' + bookingData.consultationTypeText;
-    document.getElementById('summary-fee').textContent = 'Fee: ₹' + bookingData.consultationFee;
+    document.getElementById('summary-consult-type').textContent = 'Type: ' + PLANS[selectedPlanKey].label;
+    document.getElementById('summary-fee').textContent = 'Fee: ₹' + PLANS[selectedPlanKey].fee;
+    document.getElementById('booking-error').textContent = '';
+}
+
+// ---- Plans: main link, follow-up and discount ----
+
+// A link with ?code=followtap or ?code=discounttap opens straight into that plan.
+function applyPlanFromLink() {
+    const params = new URLSearchParams(window.location.search);
+    const code = (params.get('code') || '').trim().toLowerCase();
+    if (COUPON_CODES[code]) {
+        setPlan(COUPON_CODES[code]);
+        planFromLink = true;
+    }
+}
+
+function setPlan(planKey) {
+    selectedPlanKey = planKey;
+    const plan = PLANS[planKey];
+    bookingData.consultationFee = plan.fee;
+    document.getElementById('consult-type').textContent = 'Online Teleconsultation · ' + plan.label;
+    document.getElementById('consult-fee-note').textContent = 'Consultation fee: ₹' + plan.fee;
+    document.getElementById('fee-plan-label').textContent = plan.label;
+    document.getElementById('fee-amount').textContent = '₹' + plan.fee;
+}
+
+// "Book Appointment Now" on the landing page
+function startBooking() {
+    if (planFromLink) {
+        showPage('booking-page');
+    } else {
+        showPage('visit-type-page');
+    }
+}
+
+function choosePlan(planKey) {
+    const changed = selectedPlanKey !== planKey;
+    setPlan(planKey);
+    if (changed) {
+        selectedDate = null;
+        selectedTime = null;
+    }
+    showPage('booking-page');
+}
+
+function leaveBookingPage() {
+    if (planFromLink) {
+        showPage('landing-page');
+    } else if (selectedPlanKey === 'main') {
+        showPage('visit-type-page');
+    } else {
+        showPage('coupon-page');
+    }
 }
 
 // Language selection
@@ -371,6 +441,9 @@ function generateDateButtons() {
         
         const button = document.createElement('button');
         button.className = 'date-btn';
+        if (selectedDate && toIsoDate(selectedDate) === toIsoDate(date)) {
+            button.classList.add('selected');
+        }
         button.onclick = () => selectDate(date, button);
         button.innerHTML = `
             <span class="day">${dayOfWeek}</span>
@@ -378,6 +451,13 @@ function generateDateButtons() {
         `;
         
         dateButtonsContainer.appendChild(button);
+    }
+
+    if (selectedDate) {
+        generateTimeSlots();
+    } else {
+        document.getElementById('time-slots').innerHTML = '<p class="slot-status">Pick a date to see available times.</p>';
+        document.getElementById('next-to-details').disabled = true;
     }
 }
 
@@ -389,50 +469,78 @@ function selectDate(date, button) {
     
     button.classList.add('selected');
     selectedDate = date;
-    
-    generateTimeSlots();
     selectedTime = null;
     document.getElementById('next-to-details').disabled = true;
+    
+    generateTimeSlots();
     
     resetInactivityTimer();
 }
 
-// Generate time slots (7pm - 10pm in 20-min intervals)
-function generateTimeSlots() {
-    const timeSlotsContainer = document.getElementById('time-slots');
-    timeSlotsContainer.innerHTML = '';
-    
-    const startHour = 19; // 7 PM
-    const endHour = 22; // 10 PM
-    const intervalMinutes = 20;
-    
-    for (let hour = startHour; hour < endHour; hour++) {
-        for (let minute = 0; minute < 60; minute += intervalMinutes) {
-            const timeSlot = document.createElement('button');
-            timeSlot.className = 'time-slot';
-            
-            let displayHour = hour;
-            let period = 'PM';
-            
-            if (hour > 12) {
-                displayHour = hour - 12;
-            }
-            
-            const timeString = `${displayHour}:${minute.toString().padStart(2, '0')} ${period}`;
-            timeSlot.textContent = timeString;
-            
-            // Random booking simulation
-            const isBooked = Math.random() < 0.2;
-            
-            if (isBooked) {
-                timeSlot.classList.add('booked');
-            } else {
-                timeSlot.onclick = () => selectTimeSlot(timeString, timeSlot);
-            }
-            
-            timeSlotsContainer.appendChild(timeSlot);
-        }
+// Load the free slots for the selected date and plan from the booking backend
+async function generateTimeSlots() {
+    const container = document.getElementById('time-slots');
+    const nextBtn = document.getElementById('next-to-details');
+    const plan = PLANS[selectedPlanKey];
+    const isoDate = toIsoDate(selectedDate);
+    const requestId = ++slotRequestId;
+
+    nextBtn.disabled = !selectedTime;
+    container.innerHTML = '<p class="slot-status">Loading available times…</p>';
+
+    let slots;
+    try {
+        const url = `${API_BASE}/v2/appointments/slots?practitioner=${encodeURIComponent(PRACTITIONER_ID)}` +
+            `&date=${isoDate}&slot_name=${encodeURIComponent(plan.slot)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!res.ok || data.success === false) throw new Error(data.message || 'Request failed');
+        slots = data.slots || [];
+    } catch (err) {
+        if (requestId !== slotRequestId) return;
+        container.innerHTML = '';
+        const msg = document.createElement('p');
+        msg.className = 'slot-status';
+        msg.textContent = "Couldn't load times. Check your connection and try again. ";
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'link-btn';
+        retry.textContent = 'Retry';
+        retry.onclick = generateTimeSlots;
+        msg.appendChild(retry);
+        container.appendChild(msg);
+        return;
     }
+    if (requestId !== slotRequestId) return; // a newer date was picked meanwhile
+
+    // Hide slots that have already started today
+    const now = new Date();
+    const isToday = isoDate === toIsoDate(now);
+    const nowTime = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:00`;
+    const available = slots.filter(slot => slot.available && !(isToday && slot.start_time <= nowTime));
+
+    container.innerHTML = '';
+    if (!available.length) {
+        container.innerHTML = '<p class="slot-status">No times left on this day. Please pick another date.</p>';
+        selectedTime = null;
+        nextBtn.disabled = true;
+        return;
+    }
+
+    if (selectedTime && !available.some(slot => slot.start_time === selectedTime)) {
+        selectedTime = null;
+    }
+
+    available.forEach(slot => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'time-slot';
+        if (slot.start_time === selectedTime) button.classList.add('selected');
+        button.textContent = formatTime(slot.start_time);
+        button.onclick = () => selectTimeSlot(slot.start_time, button);
+        container.appendChild(button);
+    });
+    nextBtn.disabled = !selectedTime;
 }
 
 // Select time slot
@@ -440,12 +548,12 @@ function selectTimeSlot(time, button) {
     document.querySelectorAll('.time-slot').forEach(btn => {
         btn.classList.remove('selected');
     });
-    
+
     button.classList.add('selected');
     selectedTime = time;
-    
+
     document.getElementById('next-to-details').disabled = false;
-    
+
     resetInactivityTimer();
 }
 
@@ -459,29 +567,97 @@ function goToPatientInfo1() {
     showPage('patient-info-1');
 }
 
-// Go to payment page
-function goToPayment() {
-    const dateString = selectedDate.toLocaleDateString('en-US',
-        { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }
-    );
-    
-    document.getElementById('final-patient-name').textContent = bookingData.name;
-    document.getElementById('final-date').textContent = dateString;
-    document.getElementById('final-time').textContent = selectedTime;
-    document.getElementById('final-amount').textContent = '₹' + bookingData.consultationFee;
-    
-    showPage('payment-page');
+// Patient's gender as the booking API accepts it: Male, Female or Other
+function apiGender() {
+    const value = document.getElementById('patient-gender').value;
+    if (value === 'male') return 'Male';
+    if (value === 'female') return 'Female';
+    return 'Other';
 }
 
-// Process payment
-function processPayment(method) {
-    alert('Processing payment...');
-    
-    setTimeout(() => {
+// Everything the patient told us, as the complaint the doctor sees with the appointment
+function buildComplaint() {
+    const lines = [];
+    lines.push('Concern: ' + bookingData.helpWith);
+    if (bookingData.concern) lines.push(bookingData.concern);
+    lines.push('Age: ' + bookingData.age);
+    if (apiGender() === 'Other') lines.push('Gender: ' + bookingData.gender);
+    lines.push('Current psychiatric medication: ' + (bookingData.currentMeds === 'yes'
+        ? 'Yes - ' + (bookingData.medsDetails || '') : 'No'));
+    lines.push('Previous psychiatric treatment: ' + (bookingData.previousTreatment === 'yes'
+        ? 'Yes - ' + (bookingData.treatmentDetails || '') : 'No'));
+    const flags = (bookingData.emergencyFlags || []).filter(f => f !== 'none');
+    lines.push('Safety screen: ' + (flags.length ? 'FLAGGED - ' + flags.join(', ') : 'None'));
+    return lines.join('\n');
+}
+
+// Book the appointment with the backend
+async function submitBooking() {
+    if (bookingInFlight) return;
+    const plan = PLANS[selectedPlanKey];
+    const button = document.getElementById('proceed-payment-btn');
+    const label = document.getElementById('proceed-payment-text');
+    const errorEl = document.getElementById('booking-error');
+
+    if (!plan || !selectedDate || !selectedTime) {
+        errorEl.textContent = 'Please go back and choose a date and time.';
+        return;
+    }
+
+    const customer = {
+        name: bookingData.name,
+        phone: '+91' + bookingData.phone,
+        gender: apiGender()
+    };
+    if (bookingData.email) customer.email = bookingData.email;
+
+    const body = {
+        customer,
+        practitioner_id: PRACTITIONER_ID,
+        appointment_date: toIsoDate(selectedDate),
+        appointment_time: selectedTime,
+        appointment_type: plan.type,
+        complaint: buildComplaint()
+    };
+
+    bookingInFlight = true;
+    button.disabled = true;
+    label.textContent = 'Booking…';
+    errorEl.textContent = '';
+
+    try {
+        const res = await fetch(`${API_BASE}/v1/appointments/book`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        let data = {};
+        try { data = await res.json(); } catch (e) { /* empty body */ }
+        if (!res.ok || data.success === false) {
+            throw new Error(bookingErrorMessage(data));
+        }
+        console.log('Booking response:', data);
         showConfirmation();
-    }, 1500);
-    
-    resetInactivityTimer();
+    } catch (err) {
+        errorEl.textContent = err.message && err.message !== 'Failed to fetch'
+            ? err.message
+            : "We couldn't reach the booking system. Check your connection and try again.";
+    } finally {
+        bookingInFlight = false;
+        label.textContent = 'Confirm Booking';
+        button.disabled = !document.getElementById('terms-agree').checked;
+    }
+}
+
+function bookingErrorMessage(data) {
+    const detail = data && data.detail;
+    let text = '';
+    if (typeof detail === 'string') text = detail;
+    else if (detail && detail.message) text = detail.message;
+    else if (Array.isArray(detail) && detail.length) text = detail.map(d => d.msg).join('. ');
+    else if (data && data.message) text = data.message;
+    return 'Booking failed' + (text ? ': ' + text : '.') +
+        ' If the time was just taken, go back and pick another slot.';
 }
 
 // Show confirmation page
@@ -492,12 +668,28 @@ function showConfirmation() {
     
     document.getElementById('conf-patient').textContent = 'Patient: ' + bookingData.name;
     document.getElementById('conf-date').textContent = 'Date: ' + dateString;
-    document.getElementById('conf-time').textContent = 'Time: ' + selectedTime;
+    document.getElementById('conf-time').textContent = 'Time: ' + formatTime(selectedTime);
+    document.getElementById('conf-fee').textContent = PLANS[selectedPlanKey].label + ' · ₹' + PLANS[selectedPlanKey].fee;
     
     showPage('confirmation-page');
-    
-    // Here you would typically send booking data to backend
-    console.log('Booking Data:', bookingData);
+}
+
+// ---- Small helpers ----
+function pad2(n) {
+    return String(n).padStart(2, '0');
+}
+
+// Local date as YYYY-MM-DD
+function toIsoDate(date) {
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+// "19:30:00" -> "7:30 PM"
+function formatTime(hms) {
+    const [h, m] = hms.split(':').map(Number);
+    const period = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return `${hour12}:${pad2(m)} ${period}`;
 }
 
 // Show terms modal

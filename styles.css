@@ -982,3 +982,76 @@ select.form-input {
 .page.active {
     animation: fadeIn 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
+
+/* Visit type choices */
+.choice-btn {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 20px 22px;
+    margin-bottom: 14px;
+    background: #f8fafc;
+    border: 2px solid #e2e8f0;
+    border-radius: 16px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.choice-btn:hover,
+.choice-btn:focus-visible {
+    border-color: #667eea;
+    background: #f1f5f9;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(102, 126, 234, 0.15);
+    outline: none;
+}
+.choice-title {
+    display: block;
+    font-size: 18px;
+    font-weight: 700;
+    color: #1e293b;
+}
+.choice-sub {
+    display: block;
+    margin-top: 4px;
+    font-size: 15px;
+    color: #64748b;
+}
+
+/* Slots, errors, notes */
+.time-slots .slot-status {
+    grid-column: 1 / -1;
+    color: #64748b;
+    font-size: 15px;
+    padding: 8px 0;
+}
+.link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #667eea;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+}
+.error-text {
+    color: #b91c1c;
+    font-size: 15px;
+    font-weight: 500;
+    min-height: 1em;
+    margin: 8px 0 0;
+}
+.error-text:empty {
+    margin: 0;
+}
+.help-note {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 15px;
+    color: #64748b;
+}
+.help-note a {
+    color: #667eea;
+    font-weight: 600;
+}

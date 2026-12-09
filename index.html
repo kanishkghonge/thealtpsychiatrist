@@ -15,7 +15,7 @@
     <div id="landing-page" class="page active">
         <div class="container">
             <div class="header">
-                <img src="docimage.png" alt="Dr. Ananya Kanojia" class="doctor-photo">
+                <img src="docimage.jpg" alt="Dr. Ananya Kanojia" class="doctor-photo">
                 <h1>Dr. Ananya Kanojia</h1>
                 <p class="subtitle">Psychiatrist (MBBS, MD)</p>
             </div>
@@ -24,7 +24,7 @@
                 <h2>Book Your Consultation</h2>
                 <p class="intro-text">Compassionate mental health care from the comfort of your home</p>
                 
-                <button class="btn-primary" onclick="showPage('booking-page')">
+                <button class="btn-primary" onclick="startBooking()">
                     Book Appointment Now
                 </button>
 
@@ -86,11 +86,56 @@
         </div>
     </div>
 
+    <!-- Visit Type Page: first time or follow-up -->
+    <div id="visit-type-page" class="page">
+        <div class="container">
+            <div class="header-small">
+                <h1>Is this your first visit?</h1>
+            </div>
+            <div class="content">
+                <p class="intro-text">Tell us whether you have consulted Dr. Ananya before.</p>
+                <button type="button" class="choice-btn" onclick="choosePlan('main')">
+                    <span class="choice-title">First Consultation</span>
+                    <span class="choice-sub">I'm consulting Dr. Ananya for the first time &middot; &#8377;800</span>
+                </button>
+                <button type="button" class="choice-btn" onclick="showPage('coupon-page')">
+                    <span class="choice-title">Follow-up Consultation</span>
+                    <span class="choice-sub">I have consulted Dr. Ananya before</span>
+                </button>
+                <button type="button" class="btn-secondary" onclick="showPage('landing-page')">Back</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Coupon Page: follow-up / discount code -->
+    <div id="coupon-page" class="page">
+        <div class="container">
+            <div class="header-small">
+                <h1>Enter your code</h1>
+            </div>
+            <div class="content">
+                <form id="coupon-form">
+                    <div class="form-group">
+                        <label for="coupon-code">Follow-up code *</label>
+                        <input type="text" id="coupon-code" class="form-input" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                        <small>You'll find this code in the message from the clinic.</small>
+                    </div>
+                    <p id="coupon-error" class="error-text" role="alert"></p>
+                    <div class="button-group">
+                        <button type="button" class="btn-secondary" onclick="showPage('visit-type-page')">Back</button>
+                        <button type="submit" class="btn-primary">Apply Code</button>
+                    </div>
+                </form>
+                <p class="help-note">Don't have a code? <a href="https://wa.me/919862977905?text=Hello%20Dr.%20Ananya,%20I%20need%20my%20follow-up%20code" target="_blank" rel="noopener">Ask on WhatsApp</a></p>
+            </div>
+        </div>
+    </div>
+
     <!-- Booking Page -->
     <div id="booking-page" class="page">
         <div class="container">
             <div class="header">
-                <img src="docimage.png" alt="Dr. Ananya Kanojia" class="doctor-photo">
+                <img src="docimage.jpg" alt="Dr. Ananya Kanojia" class="doctor-photo">
                 <h1>Dr. Ananya Kanojia</h1>
                 <p class="subtitle">Psychiatrist (MBBS, MD)</p>
             </div>
@@ -102,7 +147,7 @@
             <div class="content">
                 <div class="info-box">
                     <p id="consult-type">Online Teleconsultation</p>
-                    <p id="consult-fee-note">Consultation fee will be determined based on your consultation type</p>
+                    <p id="consult-fee-note"></p>
                 </div>
 
                 <!-- Date Selection -->
@@ -124,6 +169,7 @@
                 <button id="next-to-details" class="btn-primary" onclick="goToPatientInfo1()" disabled>
                     <span id="next-btn-text">Continue</span>
                 </button>
+                <button type="button" class="btn-secondary" onclick="leaveBookingPage()">Back</button>
             </div>
         </div>
     </div>
@@ -166,7 +212,12 @@
 
                     <div class="form-group">
                         <label id="label-phone">Mobile Number *</label>
-                        <input type="tel" id="patient-phone" class="form-input" pattern="[0-9]{10}" required>
+                        <input type="tel" id="patient-phone" class="form-input" pattern="[0-9]{10}" inputmode="numeric" maxlength="10" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label id="label-email" for="patient-email">Email (optional)</label>
+                        <input type="email" id="patient-email" class="form-input" autocomplete="email">
                     </div>
 
                     <button type="submit" class="btn-primary">
@@ -186,15 +237,6 @@
             
             <div class="content">
                 <form id="patient-form-2">
-                    <div class="form-group">
-                        <label id="label-consult-type">Consultation Type *</label>
-                        <select id="consultation-type" class="form-input" required>
-                            <option value="">Select Type</option>
-                            <option value="new">New Consultation (₹800)</option>
-                            <option value="followup">Follow-up Consultation (₹500)</option>
-                        </select>
-                    </div>
-
                     <div class="form-group">
                         <label id="label-help-with">What would you like help with? *</label>
                         <select id="help-with" class="form-input" required>
@@ -217,7 +259,7 @@
                     </div>
 
                     <div class="fee-display">
-                        <p id="fee-display-text">Consultation Fee: <span id="fee-amount">-</span></p>
+                        <p id="fee-display-text"><span id="fee-plan-label">Consultation</span> Fee: <span id="fee-amount">-</span></p>
                     </div>
 
                     <div class="button-group">
@@ -383,16 +425,18 @@
                 <div class="terms-section">
                     <label class="checkbox-label terms-checkbox">
                         <input type="checkbox" id="terms-agree" required>
-                        <span id="terms-text">I have read and agree to the <a href="#" onclick="showTerms(); return false;">Terms and Conditions</a></span>
+                        <span id="terms-text">I have read and agree to the <a href="#" onclick="showTerms(); return false;">Terms and Conditions</a> and consent to a teleconsultation. The information I have given is true to the best of my knowledge.</span>
                     </label>
                 </div>
+
+                <p id="booking-error" class="error-text" role="alert"></p>
 
                 <div class="button-group">
                     <button class="btn-secondary" onclick="goBackToPage('patient-info-5')">
                         <span id="back-review-text">Back</span>
                     </button>
-                    <button id="proceed-payment-btn" class="btn-primary" onclick="goToPayment()" disabled>
-                        <span id="proceed-payment-text">Proceed to Payment</span>
+                    <button id="proceed-payment-btn" class="btn-primary" onclick="submitBooking()" disabled>
+                        <span id="proceed-payment-text">Confirm Booking</span>
                     </button>
                 </div>
             </div>
@@ -410,12 +454,13 @@
                 <div class="terms-content">
                     <div class="emergency-alert">
                         <h3>⚠️ CRITICAL: NO EMERGENCY SERVICES</h3>
-                        <p>This platform and our online teleconsultation services are strictly not for emergencies. If you are experiencing thoughts of suicide, severe self-harm urges, thoughts of harming others, severe confusion, psychotic emergency, or any life-threatening symptoms, please immediately proceed to the nearest emergency department or call local emergency services (112 / 102).</p>
+                        <p>This platform and our online teleconsultation services are strictly not for emergencies. If you are experiencing thoughts of suicide, severe self-harm urges, thoughts of harming others, severe confusion, psychotic emergency, or any life-threatening symptoms, please immediately proceed to the nearest emergency department, call Tele-MANAS on 14416 (free, 24×7, national mental health helpline), or call emergency services (112 / 102).</p>
                     </div>
 
                     <h3>1. Voluntary Booking & Telemedicine Consent</h3>
-                    <p>I confirm that I am booking this appointment voluntarily of my own choice and that I understand the following scope and limitations of remote care:</p>
+                    <p>This is an online consultation by video or audio call with Dr. Ananya Kanojia, MBBS, MD (Psychiatry), Delhi Medical Council Reg. No. DMC-18547, provided in line with the Telemedicine Practice Guidelines, 2020. I confirm that I am booking this appointment voluntarily of my own choice and that I understand the following scope and limitations of remote care:</p>
                     <ul>
+                        <li><strong>Right to Withdraw:</strong> I may withdraw my consent to the teleconsultation at any time, before or during the consultation.</li>
                         <li><strong>Therapeutic Claims:</strong> I have not been induced by guaranteed-outcome claims, promised transformations, or absolute assurances of cure or symptom resolution.</li>
                         <li><strong>Technological Scope:</strong> Online consultations are facilitated through electronic communications (video, audio, chat) and do not allow for a physical examination, direct observation of non-verbal cues in-person, or real-time physical health checks.</li>
                         <li><strong>Preliminary Nature:</strong> Remote clinical opinions are based entirely on patient-disclosed information and are preliminary. An in-person consultation may still be required to formulate a definitive treatment plan or for comprehensive assessment.</li>
@@ -425,6 +470,7 @@
                     <p>To ensure patient safety and avoid critical diagnostic or treatment errors, the patient agrees to:</p>
                     <ul>
                         <li><strong>Full Disclosures:</strong> Provide complete, accurate, and truthful details regarding symptoms, past psychiatric history, medical history, current medications (including psychiatric and non-psychiatric), allergies, substance use, pregnancy status, and any history of self-harm or violence.</li>
+                        <li><strong>Identity Confirmation:</strong> Confirm my identity when asked (name, age and, if requested, a photo ID), as required for teleconsultation.</li>
                         <li><strong>Assumption of Risk:</strong> The clinic and consulting psychiatrist are completely exempt from any clinical or legal liability for adverse medication reactions, ineffective treatment plans, or deterioration in condition arising from incomplete, withheld, or inaccurate health information.</li>
                     </ul>
 
@@ -445,7 +491,7 @@
                     <h3>5. Prescription Policies & Limitations</h3>
                     <p>Medical prescriptions issued via teleconsultation are strictly governed by the Telemedicine Practice Guidelines of India and psychiatric practice standards:</p>
                     <ul>
-                        <li><strong>Restricted Substances:</strong> Prescriptions for highly controlled narcotics, certain psychotropics, or Schedule X drugs may require an in-person consultation or additional verification.</li>
+                        <li><strong>Restricted Substances:</strong> Medicines covered by the Narcotic Drugs and Psychotropic Substances (NDPS) Act and other restricted categories cannot be prescribed through teleconsultation. Certain other psychotropic or Schedule X drugs may require an in-person consultation or additional verification.</li>
                         <li><strong>Clinician Discretion:</strong> The consulting psychiatrist (Dr. Ananya Kanojia) reserves the absolute right to refuse a prescription, change a dosage, request additional evaluation, or recommend an in-person visit if deemed clinically necessary for patient safety.</li>
                         <li><strong>No Prescription Guarantee:</strong> Not all consultations will result in a prescription. Treatment may include therapy recommendations, lifestyle modifications, or referrals.</li>
                     </ul>
@@ -454,7 +500,7 @@
                     <p>All appointment fees are processed securely through our payment partner:</p>
                     <ul>
                         <li><strong>Fee Structure:</strong> New consultation: ₹800 | Follow-up consultation: ₹500</li>
-                        <li><strong>Cancellation/Rescheduling:</strong> Appointments must be cancelled or rescheduled at least 24 hours prior to the booked slot. Late cancellations may be subject to a cancellation charge.</li>
+                        <li><strong>Cancellation/Rescheduling:</strong> To cancel or reschedule, message us on WhatsApp at <a href="https://wa.me/919862977905?text=Hello%2C%20I%20would%20like%20to%20reschedule%20my%20appointment" target="_blank" rel="noopener">+91 98629 77905</a> with your name and booked date and time, at least 24 hours before your appointment. Late cancellations may be subject to a cancellation charge.</li>
                         <li><strong>No-Show Policy:</strong> If you fail to join the video consultation or arrive more than 15 minutes late to the scheduled time, it will be marked as a "No-Show." No-show bookings are non-refundable.</li>
                         <li><strong>Refunds:</strong> Approved refunds are initiated back to the original source account and take 5–7 business days to process.</li>
                     </ul>
@@ -464,7 +510,9 @@
                     <ul>
                         <li><strong>Transmission Security:</strong> While the clinic uses reasonable administrative and security measures to protect patient data, the patient acknowledges that digital communications carry inherent risks.</li>
                         <li><strong>Technical Failures:</strong> In the event of video call dropouts or connection issues, the doctor will attempt to contact the patient via phone. If a technical issue prevents the consultation, the appointment will be rescheduled at no additional cost.</li>
-                        <li><strong>Confidentiality:</strong> All patient information is kept confidential in accordance with applicable privacy laws, except where disclosure is required by law or necessary to prevent imminent harm.</li>
+                        <li><strong>Confidentiality:</strong> All patient information is kept confidential in line with the Mental Healthcare Act, 2017 and applicable privacy laws. It is shared only with the patient's consent, or where disclosure is required by law or necessary to prevent imminent harm.</li>
+                        <li><strong>Private Setting:</strong> The patient agrees to join the consultation from a quiet, private place where they cannot be overheard, and understands that no online platform is completely free of privacy risk.</li>
+                        <li><strong>No Recording:</strong> Neither the patient nor the doctor will record the consultation (video, audio or screenshots) without the other's written consent.</li>
                     </ul>
 
                     <h3>8. Limitation of Liability</h3>
@@ -475,7 +523,13 @@
                         <li><strong>Emergency Situations:</strong> The clinic and psychiatrist are not liable for outcomes related to emergency situations that were not disclosed during booking or consultation, or for which appropriate emergency services were not contacted by the patient.</li>
                     </ul>
 
-                    <h3>9. Patient Rights & Complaint Resolution</h3>
+                    <h3>9. Patients Under 18 & Booking for Someone Else</h3>
+                    <ul>
+                        <li><strong>Minors:</strong> If the patient is under 18, a parent or legal guardian must make the booking, give consent on the patient's behalf, and be present during the consultation.</li>
+                        <li><strong>Booking on Behalf:</strong> A person booking for someone else confirms they are authorised to do so and that these terms have been explained to the patient.</li>
+                    </ul>
+
+                    <h3>10. Patient Rights & Complaint Resolution</h3>
                     <ul>
                         <li>Patients have the right to ask questions, seek clarification, and request copies of their consultation notes.</li>
                         <li>Any complaints or concerns should be directed to Dr. Ananya Kanojia via the contact number provided: 9862977905</li>
@@ -484,57 +538,6 @@
 
                     <p class="terms-footer">By proceeding with this booking, you acknowledge that you have read, understood, and agree to be bound by these Terms and Conditions.</p>
                 </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Payment Page -->
-    <div id="payment-page" class="page">
-        <div class="container">
-            <div class="header-small">
-                <h1 id="payment-title">Payment</h1>
-            </div>
-            
-            <div class="content">
-                <div class="payment-summary">
-                    <h3 id="payment-summary-title">Payment Summary</h3>
-                    <div class="summary-row">
-                        <span id="final-patient-label">Patient:</span>
-                        <span id="final-patient-name"></span>
-                    </div>
-                    <div class="summary-row">
-                        <span id="final-date-label">Date:</span>
-                        <span id="final-date"></span>
-                    </div>
-                    <div class="summary-row">
-                        <span id="final-time-label">Time:</span>
-                        <span id="final-time"></span>
-                    </div>
-                    <div class="summary-row total">
-                        <span id="final-total-label">Total Amount:</span>
-                        <span class="amount" id="final-amount">₹800</span>
-                    </div>
-                </div>
-
-                <div class="mock-payment">
-                    <p id="mock-payment-note">Secure Payment Gateway (Razorpay integration pending)</p>
-                    
-                    <div class="payment-methods">
-                        <button class="payment-method-btn" onclick="processPayment('upi')">
-                            <span id="upi-text">UPI</span>
-                        </button>
-                        <button class="payment-method-btn" onclick="processPayment('card')">
-                            <span id="card-text">Card</span>
-                        </button>
-                        <button class="payment-method-btn" onclick="processPayment('netbanking')">
-                            <span id="netbanking-text">Net Banking</span>
-                        </button>
-                    </div>
-                </div>
-
-                <button class="btn-secondary" onclick="goBackToPage('review-page')">
-                    <span id="back-text">Go Back</span>
-                </button>
             </div>
         </div>
     </div>
@@ -551,7 +554,9 @@
                     <p id="conf-patient"></p>
                     <p id="conf-date"></p>
                     <p id="conf-time"></p>
+                    <p id="conf-fee"></p>
                     <p id="conf-link-info">You will receive a video consultation link on WhatsApp shortly.</p>
+                    <p>Need to reschedule? <a href="https://wa.me/919862977905?text=Hello%2C%20I%20would%20like%20to%20reschedule%20my%20appointment" target="_blank" rel="noopener">Message us on WhatsApp</a> at least 24 hours before your appointment.</p>
                 </div>
 
                 <button class="btn-primary" onclick="window.location.reload()">
