@@ -264,7 +264,7 @@ const SETTINGS_DEFAULT = {
   name: 'Dr. Ananya Kanojia', qual: 'MBBS, MD (Psychiatry)', spec: 'Psychiatrist', reg: '', council: '', clinic: '', address: '',
   timings: '', phone: '', email: '', website: '',
   footer: 'In case of emergency, contact the nearest hospital or Tele-MANAS helpline 14416.',
-  logo: '', signature: '', printMse: true, printHist: false, printVitals: true, printHopi: true, countryCode: '91'
+  logo: '', signature: '', printMse: true, printHist: false, printVitals: true, printHopi: true
 };
 let settings = { ...SETTINGS_DEFAULT };
 const saveSettings = debounce(() => DB.kvSet('settings', settings), 300);
@@ -1027,47 +1027,17 @@ $('#v-print').onclick = () => {
 };
 $('#v-send').onclick = () => openSend(V, false);
 
-function shareText(R) {
-  const s = settings, p = R.patient;
-  const lines = [`*${s.name || 'Prescription'}*${s.qual ? ' – ' + s.qual : ''}`];
-  if (s.clinic) lines.push(s.clinic);
-  lines.push('', `Patient: ${p.name}${p.age ? ', ' + p.age + 'y' : ''}`, `Date: ${fmtDate(p.date)}`);
-  if (R.dx.length) lines.push('', '*Diagnosis:* ' + R.dx.join('; '));
-  if (R.meds.length) { lines.push('', '*Medicines:*'); R.meds.forEach((m, i) => lines.push(`${i + 1}. ${m.name}${m.comp ? ` (${m.comp})` : ''} — ${medSummary(m)}${m.instr ? `. ${m.instr}` : ''}`)); }
-  if (R.ix.length) lines.push('', '*Tests:* ' + R.ix.join(', '));
-  if (R.adv.length) { lines.push('', '*Advice:*'); R.adv.forEach(a => lines.push('• ' + a)); }
-  if (R.fu.date || R.fu.note) lines.push('', `*Follow-up:* ${fmtDate(R.fu.date)}${R.fu.note ? ' — ' + R.fu.note : ''}`);
-  if (s.phone || s.website) lines.push('', [s.phone, s.website].filter(Boolean).join(' · '));
-  return lines.join('\n');
-}
-function waNumber(n) {
-  let d = digits(n); const cc = digits(settings.countryCode) || '91';
-  if (d.length === 11 && d[0] === '0') d = d.slice(1);
-  if (d.length === 10) d = cc + d;
-  return d;
-}
-function openWhatsApp(num, R) {
-  const d = waNumber(num);
-  if (d.length < 10) { toast('Enter a valid number'); return; }
-  window.open(`https://wa.me/${d}?text=${encodeURIComponent(shareText(R))}`, '_blank');
-}
 let sendRx = null;
 function openSend(R, justSaved) {
   sendRx = R;
   $('#send-title').textContent = justSaved ? 'Prescription saved ✓' : 'Send prescription';
   $('#send-sub').textContent = `${R.patient.name} · ${fmtDate(R.patient.date)}`;
-  const ph = R.patient.phone;
-  $('#send-pt').hidden = !ph;
-  $('#send-pt').innerHTML = ph ? `<span class="wa-ico">💬</span> WhatsApp to patient · ${esc(fmtPhone(ph))}` : '';
-  $('#send-num').value = ''; pdfBlob = null; $('#send-pdf').textContent = 'Share as PDF…';
+  pdfBlob = null; $('#send-pdf').textContent = 'Share as PDF…';
   $('#send').hidden = false;
 }
 const closeSend = () => { $('#send').hidden = true; };
 $('#send-close').onclick = closeSend;
 $('#send').addEventListener('click', e => { if (e.target.id === 'send') closeSend(); });
-$('#send-pt').onclick = () => openWhatsApp(sendRx.patient.phone, sendRx);
-$('#send-other').onclick = () => openWhatsApp($('#send-num').value, sendRx);
-$('#send-num').addEventListener('keydown', e => { if (e.key === 'Enter') openWhatsApp($('#send-num').value, sendRx); });
 
 /* PDF (libraries loaded only when first needed) */
 const loadScript = src => new Promise((res, rej) => { if ([...document.scripts].some(s => s.src === src)) return res(); const s = el('script', { src }); s.onload = res; s.onerror = () => rej(new Error('Could not load PDF tools – check internet')); document.head.appendChild(s); });

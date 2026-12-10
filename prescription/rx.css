@@ -228,10 +228,7 @@ label.sub { margin-top: 8px; }
 .modal-card { background: #fff; width: 100%; max-width: 520px; border-radius: 20px 20px 0 0; padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); animation: up .2s; }
 .modal-grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 12px; }
 .modal-card h3 { font-family: 'Poppins', sans-serif; font-size: 18px; }
-.send-other { display: flex; gap: 8px; margin-top: 10px; }
-.send-other input { flex: 1; }
-.send-other .btn { flex: none; }
-.wa-ico { font-size: 18px; }
+.send-hint { text-align: center; margin: 6px 0 4px; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
 

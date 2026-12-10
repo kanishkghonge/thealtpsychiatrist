@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 <!-- Release version: bump ?v= on rx.css, psych-data.js, fhir.js and rx.js together on every release -->
-<link rel="stylesheet" href="rx.css?v=6">
+<link rel="stylesheet" href="rx.css?v=7">
 </head>
 <body>
 
@@ -241,7 +241,6 @@
       <label class="check"><input type="checkbox" data-s="printHist"> Past / family / personal history</label>
       <label class="check"><input type="checkbox" data-s="printVitals"> Vitals</label>
       <label class="check"><input type="checkbox" data-s="printHopi"> History of present illness</label>
-      <div class="field" style="margin-top:8px"><label for="s-cc">WhatsApp country code</label><input id="s-cc" data-s="countryCode" inputmode="numeric" placeholder="91"></div>
     </div>
 
     <div class="card">
@@ -271,12 +270,8 @@
     <div class="modal-grab"></div>
     <h3 id="send-title">Prescription saved ✓</h3>
     <p class="muted small" id="send-sub"></p>
-    <button class="btn wa block" id="send-pt" hidden></button>
-    <div class="send-other">
-      <input id="send-num" type="tel" inputmode="tel" placeholder="Other WhatsApp number">
-      <button class="btn wa" id="send-other">Send</button>
-    </div>
-    <button class="btn ghost block" id="send-pdf">Share as PDF…</button>
+    <button class="btn wa block" id="send-pdf">Share as PDF…</button>
+    <p class="muted small send-hint">Opens your phone's share menu: pick WhatsApp, email or any app.</p>
     <button class="btn ghost block" id="send-close">Done</button>
   </div>
 </div>
@@ -322,8 +317,8 @@
   };
 })();
 </script>
-<script src="psych-data.js?v=6"></script>
-<script src="fhir.js?v=6"></script>
-<script src="rx.js?v=6"></script>
+<script src="psych-data.js?v=7"></script>
+<script src="fhir.js?v=7"></script>
+<script src="rx.js?v=7"></script>
 </body>
 </html>
