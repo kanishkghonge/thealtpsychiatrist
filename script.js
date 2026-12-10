@@ -596,25 +596,20 @@ function buildComplaint() {
     const flags = (bookingData.emergencyFlags || []).filter(f => f !== 'none');
     const plan = PLANS[selectedPlanKey];
 
-    const lines = [
-        'CONCERN: ' + bookingData.helpWith,
-        '',
-        'In their words:',
-        clean(bookingData.concern) || '-',
-        '',
-        'PATIENT DETAILS',
-        '- Age: ' + bookingData.age,
-        '- Gender: ' + genderAnswer(),
-        '- Consultation: ' + plan.label + ' (Rs ' + plan.fee + ')',
-        '',
-        'QUESTIONNAIRE',
-        '- Currently taking psychiatric medication? ' + yesNo(bookingData.currentMeds, bookingData.medsDetails),
-        '- Previous psychiatric treatment? ' + yesNo(bookingData.previousTreatment, bookingData.treatmentDetails),
-        '- Safety screening (self-harm, harm to others, confusion, psychosis)? ' +
+    // Sent as ONE line (no line breaks), the format MedCortico is known to accept.
+    const parts = [
+        'Concern: ' + bookingData.helpWith,
+        'In their words: ' + (clean(bookingData.concern) || '-'),
+        'Age: ' + bookingData.age,
+        'Gender: ' + genderAnswer(),
+        'Consultation: ' + plan.label + ' (Rs ' + plan.fee + ')',
+        'Currently taking psychiatric medication? ' + yesNo(bookingData.currentMeds, bookingData.medsDetails),
+        'Previous psychiatric treatment? ' + yesNo(bookingData.previousTreatment, bookingData.treatmentDetails),
+        'Safety screening? ' +
             (flags.length ? '*** FLAGGED: ' + flags.map(f => SAFETY_LABELS[f] || f).join('; ') + ' ***'
                           : 'None of the above')
     ];
-    return lines.join('\n').slice(0, 3000);
+    return parts.join(' | ').replace(/\s*[\r\n]+\s*/g, ' ').slice(0, 1000);
 }
 
 // Male/Female as chosen; anything else in the patient's own words
