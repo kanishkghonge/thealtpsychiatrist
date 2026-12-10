@@ -580,20 +580,52 @@ function apiGender() {
 }
 
 // Everything the patient told us, as the complaint the doctor sees with the appointment
+// (questions and answers, laid out so the doctor can read them at a glance)
+const SAFETY_LABELS = {
+    'self-harm': 'Thoughts of self-harm or suicide',
+    'harm-others': 'Thoughts of harming others',
+    'confusion': 'Severe confusion or disorientation',
+    'psychotic': 'Psychotic symptoms (hallucinations/delusions)'
+};
+
 function buildComplaint() {
-    const lines = [];
-    lines.push('Concern: ' + bookingData.helpWith);
-    if (bookingData.concern) lines.push(bookingData.concern);
-    lines.push('Age: ' + bookingData.age);
-    if (apiGender() === 'Other') lines.push('Gender: ' + bookingData.gender);
-    lines.push('Current psychiatric medication: ' + (bookingData.currentMeds === 'yes'
-        ? 'Yes - ' + (bookingData.medsDetails || '') : 'No'));
-    lines.push('Previous psychiatric treatment: ' + (bookingData.previousTreatment === 'yes'
-        ? 'Yes - ' + (bookingData.treatmentDetails || '') : 'No'));
+    const clean = text => String(text || '').trim();
+    const yesNo = (answer, details) => answer === 'yes'
+        ? 'Yes' + (clean(details) ? ' - ' + clean(details) : '')
+        : 'No';
     const flags = (bookingData.emergencyFlags || []).filter(f => f !== 'none');
-    lines.push('Safety screen: ' + (flags.length ? 'FLAGGED - ' + flags.join(', ') : 'None'));
-    // Sent as one line, like the working MedCortico integration
-    return lines.join(' | ').replace(/[\r\n]+/g, ' ').slice(0, 1000);
+    const plan = PLANS[selectedPlanKey];
+
+    const lines = [
+        'CONCERN: ' + bookingData.helpWith,
+        '',
+        'In their words:',
+        clean(bookingData.concern) || '-',
+        '',
+        'PATIENT DETAILS',
+        '- Age: ' + bookingData.age,
+        '- Gender: ' + genderAnswer(),
+        '- Consultation: ' + plan.label + ' (Rs ' + plan.fee + ')',
+        '',
+        'QUESTIONNAIRE',
+        '- Currently taking psychiatric medication? ' + yesNo(bookingData.currentMeds, bookingData.medsDetails),
+        '- Previous psychiatric treatment? ' + yesNo(bookingData.previousTreatment, bookingData.treatmentDetails),
+        '- Safety screening (self-harm, harm to others, confusion, psychosis)? ' +
+            (flags.length ? '*** FLAGGED: ' + flags.map(f => SAFETY_LABELS[f] || f).join('; ') + ' ***'
+                          : 'None of the above')
+    ];
+    return lines.join('\n').slice(0, 3000);
+}
+
+// Male/Female as chosen; anything else in the patient's own words
+function genderAnswer() {
+    const api = apiGender();
+    if (api === 'Male' || api === 'Female') return api;
+    return 'Other - I identify myself as: ' + clean_(bookingData.gender);
+}
+
+function clean_(text) {
+    return String(text || '').trim() || 'not specified';
 }
 
 // Book the appointment with the backend
