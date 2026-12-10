@@ -664,11 +664,20 @@ async function submitBooking() {
     errorEl.textContent = '';
 
     try {
-        const res = await fetch(`${API_BASE}/v1/appointments/book`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body)
-        });
+        // Don't leave the patient on "Booking…" forever if the server hangs
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 40000);
+        let res;
+        try {
+            res = await fetch(`${API_BASE}/v1/appointments/book`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+                signal: controller.signal
+            });
+        } finally {
+            clearTimeout(timeout);
+        }
         let data = {};
         try { data = await res.json(); } catch (e) { /* empty body */ }
         if (!res.ok || data.success === false) {
