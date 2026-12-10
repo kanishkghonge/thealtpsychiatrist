@@ -580,47 +580,20 @@ function apiGender() {
 }
 
 // Everything the patient told us, as the complaint the doctor sees with the appointment
-// (questions and answers, laid out so the doctor can read them at a glance)
-const SAFETY_LABELS = {
-    'self-harm': 'Thoughts of self-harm or suicide',
-    'harm-others': 'Thoughts of harming others',
-    'confusion': 'Severe confusion or disorientation',
-    'psychotic': 'Psychotic symptoms (hallucinations/delusions)'
-};
-
 function buildComplaint() {
-    const clean = text => String(text || '').trim();
-    const yesNo = (answer, details) => answer === 'yes'
-        ? 'Yes' + (clean(details) ? ' - ' + clean(details) : '')
-        : 'No';
+    const lines = [];
+    lines.push('Concern: ' + bookingData.helpWith);
+    if (bookingData.concern) lines.push(bookingData.concern);
+    lines.push('Age: ' + bookingData.age);
+    if (apiGender() === 'Other') lines.push('Gender: ' + bookingData.gender);
+    lines.push('Current psychiatric medication: ' + (bookingData.currentMeds === 'yes'
+        ? 'Yes - ' + (bookingData.medsDetails || '') : 'No'));
+    lines.push('Previous psychiatric treatment: ' + (bookingData.previousTreatment === 'yes'
+        ? 'Yes - ' + (bookingData.treatmentDetails || '') : 'No'));
     const flags = (bookingData.emergencyFlags || []).filter(f => f !== 'none');
-    const plan = PLANS[selectedPlanKey];
-
-    // Sent as ONE line (no line breaks), the format MedCortico is known to accept.
-    const parts = [
-        'Concern: ' + bookingData.helpWith,
-        'In their words: ' + (clean(bookingData.concern) || '-'),
-        'Age: ' + bookingData.age,
-        'Gender: ' + genderAnswer(),
-        'Consultation: ' + plan.label + ' (Rs ' + plan.fee + ')',
-        'Currently taking psychiatric medication? ' + yesNo(bookingData.currentMeds, bookingData.medsDetails),
-        'Previous psychiatric treatment? ' + yesNo(bookingData.previousTreatment, bookingData.treatmentDetails),
-        'Safety screening? ' +
-            (flags.length ? '*** FLAGGED: ' + flags.map(f => SAFETY_LABELS[f] || f).join('; ') + ' ***'
-                          : 'None of the above')
-    ];
-    return parts.join(' | ').replace(/\s*[\r\n]+\s*/g, ' ').slice(0, 1000);
-}
-
-// Male/Female as chosen; anything else in the patient's own words
-function genderAnswer() {
-    const api = apiGender();
-    if (api === 'Male' || api === 'Female') return api;
-    return 'Other - I identify myself as: ' + clean_(bookingData.gender);
-}
-
-function clean_(text) {
-    return String(text || '').trim() || 'not specified';
+    lines.push('Safety screen: ' + (flags.length ? 'FLAGGED - ' + flags.join(', ') : 'None'));
+    // Sent as one line, like the working MedCortico integration
+    return lines.join(' | ').replace(/[\r\n]+/g, ' ').slice(0, 1000);
 }
 
 // Book the appointment with the backend
@@ -659,20 +632,11 @@ async function submitBooking() {
     errorEl.textContent = '';
 
     try {
-        // Don't leave the patient on "Booking…" forever if the server hangs
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 40000);
-        let res;
-        try {
-            res = await fetch(`${API_BASE}/v1/appointments/book`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-                signal: controller.signal
-            });
-        } finally {
-            clearTimeout(timeout);
-        }
+        const res = await fetch(`${API_BASE}/v1/appointments/book`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
         let data = {};
         try { data = await res.json(); } catch (e) { /* empty body */ }
         if (!res.ok || data.success === false) {
