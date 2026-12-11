@@ -596,6 +596,76 @@ function buildComplaint() {
     return lines.join(' | ').replace(/[\r\n]+/g, ' ').slice(0, 1000);
 }
 
+// ---- Email the full questionnaire to the clinic (splitforms.com) ----
+const SPLITFORMS_URL = 'https://splitforms.com/api/submit';
+const SPLITFORMS_ACCESS_KEY = 'a1869248024643468cbee0ebcb9c49c7';
+
+const SAFETY_SCREEN_LABELS = {
+    'self-harm': 'Thoughts of self-harm or suicide',
+    'harm-others': 'Thoughts of harming others',
+    'confusion': 'Severe confusion or disorientation',
+    'psychotic': 'Psychotic symptoms (hallucinations/delusions)'
+};
+
+// Sends every answer the patient gave, one field per question, so the clinic has the
+// full questionnaire even though the booking system only keeps a short note.
+// Never throws and never takes more than a few seconds, so it can't block the booking.
+async function emailBookingForm() {
+    const plan = PLANS[selectedPlanKey];
+    const dateString = selectedDate.toLocaleDateString('en-IN',
+        { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const flags = (bookingData.emergencyFlags || []).filter(f => f !== 'none');
+    const genderValue = document.getElementById('patient-gender').value;
+    const gender = (genderValue === 'male' || genderValue === 'female')
+        ? bookingData.gender
+        : 'I identify myself as: ' + (bookingData.gender || 'not specified');
+
+    const form = {
+        access_key: SPLITFORMS_ACCESS_KEY,
+        subject: (flags.length ? 'SAFETY FLAG - ' : '') + 'New booking: ' + bookingData.name +
+            ' - ' + dateString + ', ' + formatTime(selectedTime),
+        from_name: 'TheAltPsychiatrist booking form',
+        replyto: bookingData.email,
+        'Safety screening': flags.length
+            ? 'FLAGGED: ' + flags.map(f => SAFETY_SCREEN_LABELS[f] || f).join('; ')
+            : 'None of the above',
+        'Appointment date': dateString,
+        'Appointment time': formatTime(selectedTime),
+        'Consultation type': plan.label + ' (Rs ' + plan.fee + ')',
+        'Patient name': bookingData.name,
+        'Age': bookingData.age,
+        'Gender': gender,
+        'Mobile number': '+91 ' + bookingData.phone,
+        'Patient email': bookingData.email,
+        'What they would like help with': bookingData.helpWith,
+        'Concern in their own words': bookingData.concern || '-',
+        'Currently taking psychiatric medication?': bookingData.currentMeds === 'yes' ? 'Yes' : 'No',
+        'Medication details': bookingData.currentMeds === 'yes' ? (bookingData.medsDetails || '-') : '-',
+        'Previous psychiatric treatment?': bookingData.previousTreatment === 'yes' ? 'Yes' : 'No',
+        'Previous treatment details': bookingData.previousTreatment === 'yes' ? (bookingData.treatmentDetails || '-') : '-',
+        'Submitted from': window.location.href,
+        botcheck: ''
+    };
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+        const res = await fetch(SPLITFORMS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(form),
+            keepalive: true,
+            signal: controller.signal
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) console.warn('Booking form email failed:', res.status, data);
+    } catch (err) {
+        console.warn('Booking form email failed:', err);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 // Book the appointment with the backend
 async function submitBooking() {
     if (bookingInFlight) return;
@@ -630,6 +700,9 @@ async function submitBooking() {
     button.disabled = true;
     label.textContent = 'Booking…';
     errorEl.textContent = '';
+
+    // Email the full questionnaire first, so it isn't lost when we move on to payment
+    await emailBookingForm();
 
     try {
         const res = await fetch(`${API_BASE}/v1/appointments/book`, {
