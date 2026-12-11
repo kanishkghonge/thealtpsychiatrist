@@ -493,13 +493,24 @@ async function generateTimeSlots() {
     container.innerHTML = '<p class="slot-status">Loading available times…</p>';
 
     let slots;
+    let booked = [];
     try {
         const url = `${API_BASE}/v2/appointments/slots?practitioner=${encodeURIComponent(PRACTITIONER_ID)}` +
             `&date=${isoDate}&slot_name=${encodeURIComponent(plan.slot)}`;
-        const res = await fetch(url);
+        // MedCortico's slot list can still offer a time that already has a paid appointment,
+        // so also fetch the day's booked appointments and block those times ourselves.
+        // If that list can't be loaded, carry on with the slot list alone.
+        const bookedUrl = `${API_BASE}/v1/appointments/booked?practitioner_id=${encodeURIComponent(PRACTITIONER_ID)}` +
+            `&date=${isoDate}`;
+        const [res, bookedResult] = await Promise.all([
+            fetch(url),
+            fetch(bookedUrl).then(r => (r.ok ? r.json() : null)).catch(() => null)
+        ]);
         const data = await res.json();
         if (!res.ok || data.success === false) throw new Error(data.message || 'Request failed');
         slots = data.slots || [];
+        const bookedList = bookedResult && Array.isArray(bookedResult.booked) ? bookedResult.booked : [];
+        booked = bookedList.filter(appt => !/cancel/i.test(appt.status || ''));
     } catch (err) {
         if (requestId !== slotRequestId) return;
         container.innerHTML = '';
@@ -521,27 +532,51 @@ async function generateTimeSlots() {
     const now = new Date();
     const isToday = isoDate === toIsoDate(now);
     const nowTime = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:00`;
-    const available = slots.filter(slot => slot.available && !(isToday && slot.start_time <= nowTime));
+    const upcoming = slots.filter(slot => !(isToday && slot.start_time <= nowTime));
+
+    // A slot is taken if MedCortico marks it unavailable, or a booked appointment overlaps it
+    const toMinutes = hms => {
+        const [h, m] = String(hms).split(':').map(Number);
+        return h * 60 + (m || 0);
+    };
+    const isTaken = slot => {
+        if (!slot.available) return true;
+        const start = toMinutes(slot.start_time);
+        const end = slot.end_time ? toMinutes(slot.end_time) : start + 30;
+        return booked.some(appt => {
+            if (!appt.appointment_time) return false;
+            const apptStart = toMinutes(appt.appointment_time);
+            const apptEnd = apptStart + (Number(appt.duration) || 30);
+            return start < apptEnd && end > apptStart;
+        });
+    };
 
     container.innerHTML = '';
-    if (!available.length) {
+    if (!upcoming.some(slot => !isTaken(slot))) {
         container.innerHTML = '<p class="slot-status">No times left on this day. Please pick another date.</p>';
         selectedTime = null;
         nextBtn.disabled = true;
         return;
     }
 
-    if (selectedTime && !available.some(slot => slot.start_time === selectedTime)) {
+    if (selectedTime && !upcoming.some(slot => slot.start_time === selectedTime && !isTaken(slot))) {
         selectedTime = null;
     }
 
-    available.forEach(slot => {
+    upcoming.forEach(slot => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'time-slot';
-        if (slot.start_time === selectedTime) button.classList.add('selected');
         button.textContent = formatTime(slot.start_time);
-        button.onclick = () => selectTimeSlot(slot.start_time, button);
+        if (isTaken(slot)) {
+            // Booked: greyed out and not selectable
+            button.classList.add('booked');
+            button.disabled = true;
+            button.title = 'Already booked';
+        } else {
+            if (slot.start_time === selectedTime) button.classList.add('selected');
+            button.onclick = () => selectTimeSlot(slot.start_time, button);
+        }
         container.appendChild(button);
     });
     nextBtn.disabled = !selectedTime;
@@ -580,20 +615,40 @@ function apiGender() {
 }
 
 // Everything the patient told us, as the complaint the doctor sees with the appointment
+// MedCortico fails the whole booking (502) if this note is longer than 255 characters,
+// so it is always cut to fit. The full questionnaire goes to the clinic by email
+// (emailBookingForm). Measured in UTF-8 bytes so Hindi text or symbols can't push it over.
+const COMPLAINT_MAX_BYTES = 255;
+
+function utf8Length(text) {
+    return new TextEncoder().encode(text).length;
+}
+
+function fitBytes(text, maxBytes) {
+    if (utf8Length(text) <= maxBytes) return text;
+    // Each character is at least 1 byte, so only the first maxBytes characters can fit
+    const chars = [...text].slice(0, maxBytes);
+    while (chars.length && utf8Length(chars.join('') + '...') > maxBytes) chars.pop();
+    return chars.join('').trimEnd() + '...';
+}
+
 function buildComplaint() {
-    const lines = [];
-    lines.push('Concern: ' + bookingData.helpWith);
-    if (bookingData.concern) lines.push(bookingData.concern);
-    lines.push('Age: ' + bookingData.age);
-    if (apiGender() === 'Other') lines.push('Gender: ' + bookingData.gender);
-    lines.push('Current psychiatric medication: ' + (bookingData.currentMeds === 'yes'
-        ? 'Yes - ' + (bookingData.medsDetails || '') : 'No'));
-    lines.push('Previous psychiatric treatment: ' + (bookingData.previousTreatment === 'yes'
-        ? 'Yes - ' + (bookingData.treatmentDetails || '') : 'No'));
+    const oneLine = text => String(text || '').replace(/\s+/g, ' ').trim();
     const flags = (bookingData.emergencyFlags || []).filter(f => f !== 'none');
-    lines.push('Safety screen: ' + (flags.length ? 'FLAGGED - ' + flags.join(', ') : 'None'));
-    // Sent as one line, like the working MedCortico integration
-    return lines.join(' | ').replace(/[\r\n]+/g, ' ').slice(0, 1000);
+
+    // Most important first: anything past 255 characters is cut off
+    const parts = [];
+    if (flags.length) parts.push('SAFETY FLAG: ' + flags.join(', ').toUpperCase());
+    parts.push('Concern: ' + oneLine(bookingData.helpWith));
+    parts.push('Age: ' + oneLine(bookingData.age));
+    if (apiGender() === 'Other') parts.push('Gender: ' + oneLine(bookingData.gender));
+    parts.push('Psych meds: ' + (bookingData.currentMeds === 'yes' ? 'Yes' : 'No'));
+    parts.push('Past treatment: ' + (bookingData.previousTreatment === 'yes' ? 'Yes' : 'No'));
+    if (!flags.length) parts.push('Safety: none');
+    const words = oneLine(bookingData.concern);
+    if (words) parts.push('Notes: ' + words);
+
+    return fitBytes(parts.join(' | '), COMPLAINT_MAX_BYTES);
 }
 
 // ---- Email the full questionnaire to the clinic (splitforms.com) ----
@@ -701,8 +756,9 @@ async function submitBooking() {
     label.textContent = 'Booking…';
     errorEl.textContent = '';
 
-    // Email the full questionnaire first, so it isn't lost when we move on to payment
-    await emailBookingForm();
+    // Email the full questionnaire first, so it isn't lost when we move on to payment.
+    // Any problem with the email is ignored: the booking below must always go ahead.
+    await emailBookingForm().catch(err => console.warn('Booking form email failed:', err));
 
     try {
         const res = await fetch(`${API_BASE}/v1/appointments/book`, {
