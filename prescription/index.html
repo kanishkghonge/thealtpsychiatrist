@@ -17,9 +17,38 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 <!-- Release version: bump ?v= on rx.css, psych-data.js, fhir.js and rx.js together on every release -->
-<link rel="stylesheet" href="rx.css?v=8">
+<link rel="stylesheet" href="rx.css?v=9">
 </head>
 <body>
+
+<!-- Password lock. Asked each time the app is opened (kept until the tab/app is closed).
+     Only the SHA-256 of the password is stored here. This is a screen lock, not encryption:
+     the data on the device is not encrypted. -->
+<div id="lock" style="position:fixed;inset:0;z-index:200;background:linear-gradient(135deg,#667eea,#764ba2);display:flex;align-items:center;justify-content:center;padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">
+  <form id="lock-form" style="background:#fff;border-radius:18px;padding:24px 20px;max-width:340px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.2);text-align:center">
+    <img src="logo.svg" alt="" style="width:96px;height:96px">
+    <h2 style="font-size:18px;margin:4px 0 14px;color:#1a202c">Prescription Pad</h2>
+    <input id="lock-pw" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" style="font-size:16px;width:100%;min-height:46px;padding:10px 12px;border:1.5px solid #e2e8f0;border-radius:12px;text-align:center;outline:none">
+    <p id="lock-err" style="color:#e11d48;font-size:13px;min-height:18px;margin:6px 0 4px"></p>
+    <button type="submit" style="display:block;width:100%;min-height:46px;border:0;border-radius:12px;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;font-size:16px;font-weight:600;cursor:pointer">Unlock</button>
+  </form>
+</div>
+<script>
+(function () {
+  var HASH = 'da358edc1448858b8fe1601401f43c638f84093a99e974347da1834cfcce3b65';
+  var lock = document.getElementById('lock');
+  if (sessionStorage.getItem('rxUnlocked') === HASH) { lock.remove(); return; }
+  var pw = document.getElementById('lock-pw'), err = document.getElementById('lock-err');
+  setTimeout(function () { pw.focus(); }, 50);
+  document.getElementById('lock-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw.value.trim()));
+    var hex = Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    if (hex === HASH) { sessionStorage.setItem('rxUnlocked', HASH); lock.remove(); }
+    else { err.textContent = 'Wrong password'; pw.value = ''; pw.focus(); }
+  });
+})();
+</script>
 
 <header class="topbar no-print">
   <button class="icon-btn" id="btn-back" aria-label="Back" hidden>←</button>
@@ -320,8 +349,8 @@
   };
 })();
 </script>
-<script src="psych-data.js?v=8"></script>
-<script src="fhir.js?v=8"></script>
-<script src="rx.js?v=8"></script>
+<script src="psych-data.js?v=9"></script>
+<script src="fhir.js?v=9"></script>
+<script src="rx.js?v=9"></script>
 </body>
 </html>
