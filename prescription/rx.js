@@ -269,14 +269,13 @@ const SETTINGS_DEFAULT = {
 let settings = { ...SETTINGS_DEFAULT };
 const saveSettings = debounce(() => DB.kvSet('settings', settings), 300);
 
-// Header: logo left, clinic (or doctor) name centred, doctor line under it.
+// Header: reg. no. on top, then clinic (or doctor) name and doctor line, all left-aligned; logo on the right.
 function letterheadHTML(s) {
   const title = s.clinic || s.name;
   const sub = [s.clinic && s.name, s.qual, s.spec].filter(Boolean).map(esc).join(' · ');
   return `<div class="lh">
+    <div class="lh-mid">${s.reg ? `<div class="lh-reg">Reg. No.: ${esc(s.reg)}${s.council ? ` (${esc(s.council)})` : ''}</div>` : ''}${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<div class="lh-sub">${sub}</div>` : ''}${s.timings ? `<div class="lh-tm">${esc(s.timings)}</div>` : ''}</div>
     <div class="lh-side">${s.logo ? `<img class="lh-logo" src="${s.logo}" alt="">` : ''}</div>
-    <div class="lh-mid">${title ? `<h1>${esc(title)}</h1>` : ''}${sub ? `<div class="lh-sub">${sub}</div>` : ''}${s.timings ? `<div class="lh-tm">${esc(s.timings)}</div>` : ''}</div>
-    <div class="lh-side"></div>
   </div>`;
 }
 function signatureHTML(s) {
@@ -328,19 +327,29 @@ $('#logo-file').onchange = async e => { const f = e.target.files[0]; if (!f) ret
 $('#sig-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; settings.signature = await processImage(f, { max: 500, clearWhite: true }); saveSettings(); renderLhPreview(); e.target.value = ''; toast('Signature updated'); };
 // One time per device: fill in Dr. Kanojia's signature (signature.svg, a vector trace) and her
 // council registration number. Removing or replacing them later is kept; this never runs again.
+const svgToPng = async (url, w) => {
+  const svg = await (await fetch(url)).text();
+  const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  const c = document.createElement('canvas'); c.width = w; c.height = Math.round(w * img.height / img.width);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/png');
+};
 async function applyDefaultSignature() {
+  // v2: one time per device, the TheAltPsychiatrist brain logo (logo.svg) if no logo was set
+  if ((settings.defaultsV || 0) < 2 && settings.defaultsV >= 1) {
+    try { if (!settings.logo) settings.logo = await svgToPng('logo.svg', 400); settings.defaultsV = 2; await DB.kvSet('settings', settings); }
+    catch (e) { console.warn('Default logo not applied, retrying next start', e); }
+    return;
+  }
   if (settings.defaultsV >= 1) return;
   try {
     if (!settings.signature) {
-      const svg = await (await fetch('signature.svg')).text();
-      const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-      await img.decode();
-      const c = document.createElement('canvas'); c.width = 900; c.height = Math.round(900 * img.height / img.width);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      settings.signature = c.toDataURL('image/png');
+      settings.signature = await svgToPng('signature.svg', 900);
     }
     if (!settings.reg) settings.reg = 'DMC-18547';
-    settings.defaultsV = 1;
+    if (!settings.logo) settings.logo = await svgToPng('logo.svg', 400);
+    settings.defaultsV = 2;
     await DB.kvSet('settings', settings);
   } catch (e) { console.warn('Default signature not applied, retrying next start', e); }
 }
@@ -550,7 +559,7 @@ async function rebuildSummaries() {
   await DB.putMany('patients', pts);
   patients = pts;
 }
-const ptMeta = p => [p.age && p.age + ' y', p.sex, p.phone && fmtPhone(p.phone)].filter(Boolean).join(' · ');
+const ptMeta = p => [p.age && p.age + ' y', p.sex, p.city, p.phone && fmtPhone(p.phone)].filter(Boolean).join(' · ');
 const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 function renderHome() {
@@ -583,7 +592,7 @@ function openPtForm(pt, q) {
   const isNum = q && digits(q).length >= 5 && !/[a-z]/i.test(q);
   $('#pf-name').value = pt?.name || (!isNum ? q || '' : '');
   $('#pf-phone').value = pt?.phone || (isNum ? digits(q) : '');
-  $('#pf-age').value = pt?.age || ''; $('#pf-sex').value = pt?.sex || '';
+  $('#pf-age').value = pt?.age || ''; $('#pf-sex').value = pt?.sex || ''; $('#pf-city').value = pt?.city || '';
   samePhone();
   setTimeout(() => ($('#pf-name').value ? $('#pf-phone') : $('#pf-name')).focus(), 50);
 }
@@ -597,7 +606,7 @@ $('#pf-phone').addEventListener('input', samePhone);
 $('#pf-save').onclick = async () => {
   const name = $('#pf-name').value.trim();
   if (!name) { toast('Enter patient name'); $('#pf-name').focus(); return; }
-  const p = { ...(editingPt || { id: uid(), created: today(), rxCount: 0, lastVisit: '', lastDx: '', sumV: 1 }), name, phone: $('#pf-phone').value.trim(), age: $('#pf-age').value.trim(), sex: $('#pf-sex').value };
+  const p = { ...(editingPt || { id: uid(), created: today(), rxCount: 0, lastVisit: '', lastDx: '', sumV: 1 }), name, phone: $('#pf-phone').value.trim(), age: $('#pf-age').value.trim(), sex: $('#pf-sex').value, city: $('#pf-city').value.trim() };
   await DB.put('patients', p); await loadPatients();
   if (editingPt) { toast('Saved'); back(); return; }
   // swap the form for the patient page in history (no render), then open a new prescription on top
@@ -615,7 +624,7 @@ async function renderPatient(p) {
   $('#pt-history').innerHTML = list.length ? list.map(r => {
     const cc = r.cc.map(c => c.t + (c.d ? ` (${c.d})` : '')).join(', ');
     return `<button class="rx-item" type="button" data-id="${r.id}">
-      <div class="rx-item-top"><b>${fmtDate(r.patient.date)}</b>${r.status === 'draft' ? '<span class="badge draft">Draft – tap to continue</span>' : `<span class="badge">${esc(r.patient.visit || '')}</span>`}</div>
+      <div class="rx-item-top"><b>${fmtDate(r.patient.date)}</b>${r.status === 'draft' ? '<span class="badge draft">Draft – tap to continue</span>' : `<span class="badge">${esc([r.patient.visit, r.patient.mode].filter(Boolean).join(' · '))}</span>`}</div>
       ${cc ? `<div class="rx-line"><span>CC</span>${esc(cc)}</div>` : ''}
       ${r.dx.length ? `<div class="rx-line"><span>Dx</span>${esc(r.dx.join('; '))}</div>` : ''}
       ${r.meds.length ? `<div class="rx-line"><span>℞</span><div>${r.meds.map(m => `<div>${esc(m.name)}${m.freq ? ` <b>${esc(m.freq)}</b>` : ''}${m.dur ? ` · ${esc(m.dur)} ${esc(m.unit)}` : ''}</div>`).join('')}</div></div>` : ''}
@@ -635,7 +644,7 @@ $('#btn-new-rx').onclick = () => startNewRx(curPatient);
    ================================================================ */
 const blank = () => ({
   id: null, patientId: null, status: 'draft', created: null, updated: null,
-  patient: { name: '', age: '', sex: '', phone: '', date: today(), visit: 'New' },
+  patient: { name: '', age: '', sex: '', city: '', phone: '', date: today(), visit: 'New', mode: '' },
   cc: [], hopi: '', past: '', family: '', personal: '', prevmeds: '',
   vitals: { bp: '', pulse: '', wt: '', ht: '' }, mse: {}, mseNotes: '',
   dx: [], meds: [], ix: [], adv: [], fu: { date: '', note: '' }, prevOffer: null
@@ -660,7 +669,7 @@ async function startNewRx(p) {
   const last = hist.find(isFinal);
   const r = blank();
   Object.assign(r, { id: uid(), patientId: p.id, created: Date.now(), updated: Date.now() });
-  r.patient = { name: p.name, age: p.age || '', sex: p.sex || '', phone: p.phone || '', date: today(), visit: last ? 'Follow-up' : 'New' };
+  r.patient = { name: p.name, age: p.age || '', sex: p.sex || '', city: p.city || '', phone: p.phone || '', date: today(), visit: last ? 'Follow-up' : 'New', mode: last?.patient.mode || '' };
   if (last && (last.meds.length || last.dx.length)) r.prevOffer = { date: last.patient.date, meds: structuredClone(last.meds), dx: [...last.dx] };
   await DB.put('rx', r);
   go('/rx/' + r.id);
@@ -673,10 +682,15 @@ async function leaveEditor() {
 }
 
 /* Patient strip */
-const pf = { age: '#p-age', sex: '#p-sex', date: '#p-date' };
+const pf = { age: '#p-age', sex: '#p-sex', date: '#p-date', city: '#p-city' };
 for (const [k, s] of Object.entries(pf)) $(s).addEventListener('input', e => { S.patient[k] = e.target.value; changed(); });
 $('#p-visit').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.patient.visit = b.dataset.v; renderVisit(); changed(); });
-function renderVisit() { [...$('#p-visit').children].forEach(b => b.classList.toggle('on', b.dataset.v === S.patient.visit)); }
+// Teleconsult or in-person (booked) consultation; tap again to clear.
+$('#p-mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.patient.mode = S.patient.mode === b.dataset.v ? '' : b.dataset.v; renderVisit(); changed(); });
+function renderVisit() {
+  [...$('#p-visit').children].forEach(b => b.classList.toggle('on', b.dataset.v === S.patient.visit));
+  [...$('#p-mode').children].forEach(b => b.classList.toggle('on', b.dataset.v === S.patient.mode));
+}
 
 /* Chief complaints */
 function renderCC() {
@@ -957,7 +971,7 @@ async function finish() {
   }
   await persist.flush();
   const p = patients.find(x => x.id === S.patientId);
-  if (p) { Object.assign(p, { age: S.patient.age || p.age, sex: S.patient.sex || p.sex }); await refreshSummary(p.id); }
+  if (p) { Object.assign(p, { age: S.patient.age || p.age, sex: S.patient.sex || p.sex, city: S.patient.city || p.city || '' }); await refreshSummary(p.id); }
 }
 $('#btn-finish').onclick = async () => {
   if (S.status === 'draft' && isEmptyRx(S)) { toast('Prescription is empty'); return; }
@@ -996,8 +1010,8 @@ function paperHTML(R) {
     <div class="pbox">
       <div class="pbox-h">Patient &amp; consultation details</div>
       <div class="pbox-g">
-        <dl>${row('Patient name', p.name)}${row('Age', p.age && p.age + ' yrs')}${row('Gender', ({ M: 'Male', F: 'Female' })[p.sex] || p.sex)}${row('Mobile', p.phone && fmtPhone(p.phone))}</dl>
-        <dl>${row('Prescriber', s.name)}${row('Speciality', s.spec)}${row('Consultation', p.visit && (p.visit === 'New' ? 'New consultation' : 'Follow-up consultation'))}</dl>
+        <dl>${row('Patient name', p.name)}${row('Age', p.age && p.age + ' yrs')}${row('Gender', ({ M: 'Male', F: 'Female' })[p.sex] || p.sex)}${row('City', p.city)}${row('Mobile', p.phone && fmtPhone(p.phone))}</dl>
+        <dl>${row('Prescriber', s.name)}${row('Speciality', s.spec)}${row('Consultation', p.visit && (p.visit === 'New' ? 'New consultation' : 'Follow-up consultation'))}${row('Mode', ({ Teleconsult: 'Teleconsultation', 'In-person': 'In-person (booked) consultation' })[p.mode] || p.mode)}</dl>
         <div class="pbox-id"><b>${esc(rxNo(R))}</b><span>${longDate(p.date)}</span><span>${clock(R.finalized || R.created)}</span></div>
       </div>
     </div>

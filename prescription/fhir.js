@@ -14,7 +14,7 @@
    Works in the browser (window.FHIRMAP) and in Node (module.exports) for tests. */
 (function (root) {
 'use strict';
-const MAP_V = 1;
+const MAP_V = 2;
 const BASE = 'https://thealtpsychiatrist.medcortico.com/fhir';
 const SYS = {
   ptId: BASE + '/patient-id', rxId: BASE + '/prescription-id', reg: BASE + '/medical-registration',
@@ -108,6 +108,7 @@ function patientResources(p) {
     active: true,
     name: [{ text: str(p.name) }],
     telecom: p.phone ? [{ system: 'phone', value: str(p.phone), use: 'mobile' }] : undefined,
+    address: p.city ? [{ city: str(p.city) }] : undefined,
     gender: GENDER[str(p.sex).toLowerCase()] || (p.sex ? 'unknown' : undefined)
   })];
   // Age is recorded, not date of birth: kept as an observation (LOINC 30525-0) instead of a made-up birthDate.
@@ -137,8 +138,8 @@ function rxResources(r) {
     resourceType: 'Encounter', id: enc, meta: m,
     identifier: [{ system: SYS.rxId, value: str(r.id) }],
     status: final ? 'finished' : 'in-progress',
-    class: { system: SYS.actCode, code: 'AMB', display: 'ambulatory' },
-    type: P.visit ? [{ text: str(P.visit) + ' visit' }] : undefined,
+    class: P.mode === 'Teleconsult' ? { system: SYS.actCode, code: 'VR', display: 'virtual' } : { system: SYS.actCode, code: 'AMB', display: 'ambulatory' },
+    type: P.visit ? [{ text: str(P.visit) + ' visit' + (P.mode ? ` (${str(P.mode)})` : '') }] : undefined,
     subject, participant: [{ individual: { reference: PRACTITIONER } }],
     period: { start: when }, serviceProvider: { reference: ORG }
   });

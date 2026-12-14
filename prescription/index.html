@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700&display=swap" rel="stylesheet">
 <!-- Release version: bump ?v= on rx.css, psych-data.js, fhir.js and rx.js together on every release -->
-<link rel="stylesheet" href="rx.css?v=7">
+<link rel="stylesheet" href="rx.css?v=8">
 </head>
 <body>
 
@@ -58,6 +58,7 @@
         <div class="field"><label for="pf-sex">Sex</label>
           <select id="pf-sex"><option value="">–</option><option>F</option><option>M</option><option>Other</option></select></div>
       </div>
+      <div class="field"><label for="pf-city">City</label><input id="pf-city" autocapitalize="words" autocomplete="off" placeholder="e.g. New Delhi"></div>
       <button class="btn primary block" id="pf-save">Save &amp; start prescription</button>
     </div>
   </div>
@@ -89,7 +90,9 @@
         <select id="p-sex"><option value="">–</option><option>F</option><option>M</option><option>Other</option></select></div>
       <div class="field"><label for="p-date">Date</label><input id="p-date" type="date"></div>
     </div>
+    <div class="field"><label for="p-city">City</label><input id="p-city" autocapitalize="words" autocomplete="off" placeholder="Patient's city"></div>
     <div class="seg" id="p-visit"><button type="button" data-v="New">New visit</button><button type="button" data-v="Follow-up">Follow-up</button></div>
+    <div class="seg seg2" id="p-mode"><button type="button" data-v="Teleconsult">📱 Teleconsult</button><button type="button" data-v="In-person">🏥 In-person (booked)</button></div>
   </section>
 
   <section class="card">
@@ -317,8 +320,8 @@
   };
 })();
 </script>
-<script src="psych-data.js?v=7"></script>
-<script src="fhir.js?v=7"></script>
-<script src="rx.js?v=7"></script>
+<script src="psych-data.js?v=8"></script>
+<script src="fhir.js?v=8"></script>
+<script src="rx.js?v=8"></script>
 </body>
 </html>
